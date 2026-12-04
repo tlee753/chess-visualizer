@@ -35,7 +35,7 @@ fn main() -> iced::Result {
         .title("Chess Visualizer")
         .theme(App::theme)
         .subscription(App::subscription)
-        .window_size(Size::new(1200.0, 720.0))
+        .window_size(Size::new(1600.0, 900.0))
         .font(style::LEXEND_BYTES)
         .default_font(style::LEXEND)
         .run()
