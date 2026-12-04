@@ -5,7 +5,7 @@ mod pgn;
 mod screenshot;
 mod style;
 
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::LazyLock;
 
 use iced::keyboard::{self, Key, key::Named};
@@ -50,9 +50,7 @@ enum Dialog {
 
 #[derive(Debug, Clone)]
 enum Message {
-    GamePathChanged(String),
     OpenFile,
-    ImportGame,
     RestartGame,
     PreviousMove,
     NextMove,
@@ -71,7 +69,6 @@ enum Message {
 }
 
 struct App {
-    game_path: String,
     /// File stem of the imported game, used to name screenshots.
     game_name: Option<String>,
     game: Option<Game>,
@@ -90,7 +87,6 @@ struct App {
 impl App {
     fn new() -> Self {
         Self {
-            game_path: String::new(),
             game_name: None,
             game: None,
             status: "No game imported".into(),
@@ -111,18 +107,15 @@ impl App {
 
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::GamePathChanged(path) => self.game_path = path,
             Message::OpenFile => {
                 if let Some(path) = rfd::FileDialog::new()
                     .set_title("Open PGN File")
                     .add_filter("PGN", &["pgn"])
                     .pick_file()
                 {
-                    self.game_path = path.display().to_string();
-                    self.import_game();
+                    self.import_game(&path);
                 }
             }
-            Message::ImportGame => self.import_game(),
             Message::RestartGame => self.step_game(Game::restart),
             Message::PreviousMove => self.step_game(Game::back),
             Message::NextMove => self.step_game(Game::forward),
@@ -183,17 +176,8 @@ impl App {
         Task::none()
     }
 
-    fn import_game(&mut self) {
-        let raw = self.game_path.trim();
-        if raw.is_empty() {
-            return;
-        }
-        let mut path = PathBuf::from(raw);
-        if path.extension().is_none_or(|ext| ext != "pgn") {
-            path.set_extension("pgn");
-        }
-
-        let result = std::fs::read_to_string(&path)
+    fn import_game(&mut self, path: &Path) {
+        let result = std::fs::read_to_string(path)
             .map_err(|e| e.to_string())
             .and_then(|text| Game::parse(&text).map(|game| (text, game)));
 
@@ -207,7 +191,10 @@ impl App {
                 self.game = Some(game);
                 self.show_heatmap();
             }
-            Err(e) => self.status = format!("Could not import {}: {e}", path.display()),
+            Err(e) => {
+                let file_name = path.file_name().unwrap_or_default().to_string_lossy();
+                self.status = format!("Could not import {file_name}: {e}");
+            }
         }
     }
 
@@ -294,7 +281,6 @@ impl App {
         container(
             row![
                 item("Open File", Message::OpenFile),
-                item("Heatmap", Message::ShowHeatmap),
                 item(
                     if self.fullscreen { "Exit Full Screen" } else { "Full Screen" },
                     Message::ToggleFullscreen
@@ -353,17 +339,7 @@ impl App {
 
         column![
             row![
-                text_input("Enter game file here", &self.game_path)
-                    .on_input(Message::GamePathChanged)
-                    .padding(8)
-                    .style(style::input)
-                    .on_submit(Message::ImportGame),
                 action("Open File", Message::OpenFile),
-            ]
-            .spacing(8)
-            .align_y(Center),
-            row![
-                action("Import Game", Message::ImportGame),
                 action("Restart Game", Message::RestartGame),
                 action("Previous Move", Message::PreviousMove),
                 action("Next Move", Message::NextMove),
