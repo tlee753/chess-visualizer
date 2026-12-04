@@ -356,7 +356,11 @@ impl App {
                     .on_press(Message::SelectGame(path.clone()))
                     .into()
             });
-            scrollable(column(items).spacing(LIST_ROW_GAP)).id(GAME_LIST_ID).into()
+            // `spacing` puts the scrollbar beside the rows instead of over them.
+            scrollable(column(items).spacing(LIST_ROW_GAP))
+                .id(GAME_LIST_ID)
+                .spacing(6)
+                .into()
         };
 
         // Tall enough for LIST_ROWS games; longer folders scroll.
