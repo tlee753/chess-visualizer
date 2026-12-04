@@ -44,25 +44,11 @@ cargo build --target x86_64-pc-windows-gnu --release
 - [Lexend](https://www.lexend.com) font, [SIL Open Font License 1.1](https://openfontlicense.org)
 
 ### TODO
-- [x] about/instruction pop up boxes
-- [x] neutral tension squares in yellow
-- [x] svg pieces :) & image views
-- [x] logo
-- [x] error detection with FEN strings
-- [x] score 
-- [x] further analytics
-- [x] .pgn imports
-- [x] keyboard navigation
-- [x] file chooser
-- [x] white and black toggle heatmap
-- [x] dark mode
-- [ ] small scale game database
-- [ ] moveable piece implementation
-- [ ] valid position checking
-- [ ] highlighted fen strings (clickable to position)
-- [ ] toggle piece view
-- [ ] total piece mobility (sum of piece movement throughout game) analytic
-- [ ] only show tension squares view
-- [ ] notepad text show game moves (clickable view)
-- [ ] highlight last piece movement (outline square)
-- [ ] notation arrows/highlighting
+- [ ] Clickable move list in the notepad
+- [ ] Highlight the last move (outline its squares)
+- [ ] Notation arrows and highlighting
+- [ ] Tension-only heatmap view
+- [ ] Toggle pieces on/off
+- [ ] Piece mobility analytic (total piece movement over a game)
+- [ ] Movable pieces
+- [ ] Small game database
