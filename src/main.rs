@@ -88,7 +88,7 @@ impl App {
             error: None,
             side: Side::Both,
             notepad: EXAMPLE_POSITIONS.into(),
-            dark_mode: false,
+            dark_mode: true,
             fullscreen: false,
             dialog: None,
         }
@@ -342,8 +342,9 @@ impl App {
             container(scrollable(text(&self.notepad).size(13)).width(Fill))
                 .padding(12)
                 .width(Fill)
-                .height(Fill)
+                .height(180)
                 .style(style::panel),
+            space::vertical(),
             footer,
         ]
         .spacing(12)

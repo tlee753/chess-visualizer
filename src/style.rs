@@ -18,11 +18,9 @@ pub const LEXEND_BYTES: &[u8] = include_bytes!("../assets/fonts/lexend.ttf");
 pub const RADIUS: f32 = 8.0;
 pub const RADIUS_LARGE: f32 = 12.0;
 
-/// Light grey drawn between squares (--bs-gray-200).
-pub const SQUARE_BORDER: Color = color!(0xc6cbcf);
 /// Rounding of each square.
 pub const SQUARE_RADIUS: f32 = 4.0;
-/// Width of the grey lines between squares.
+/// Gap between squares.
 pub const SQUARE_GAP: f32 = 2.0;
 
 pub static LIGHT: LazyLock<Theme> = LazyLock::new(|| {
@@ -128,16 +126,9 @@ pub fn backdrop(theme: &Theme) -> container::Style {
     container::background(Color { a: 0.7, ..base })
 }
 
-/// The grey lines and outer frame around the squares.
+/// The gaps between squares show the page background through.
 pub fn board_frame(_theme: &Theme) -> container::Style {
-    container::Style {
-        background: Some(SQUARE_BORDER.into()),
-        border: Border {
-            radius: (SQUARE_RADIUS + SQUARE_GAP).into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    }
+    container::Style::default()
 }
 
 pub fn square(color: Color) -> impl Fn(&Theme) -> container::Style {
