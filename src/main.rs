@@ -34,6 +34,8 @@ const LIST_ROW_GAP: f32 = 2.0;
 const MIN_BUTTON_WIDTH: f32 = 130.0;
 const SIDEBAR_PADDING: f32 = 10.0;
 const SIDEBAR_SPACING: f32 = 8.0;
+/// Extra room between the file, move and heat map sections.
+const SECTION_GAP: f32 = 8.0;
 const BOARD_PADDING: f32 = 10.0;
 const SIDEBAR_MIN_WIDTH: f32 = 420.0;
 const MIN_BOARD_SIZE: f32 = 160.0;
@@ -417,17 +419,43 @@ impl App {
             n if n > 0 => format!("+{n}"),
             n => n.to_string(),
         };
-        let group = |label: &'static str, side: Side, score: Option<String>| {
-            column![radio(label, side, Some(self.side), Message::SideSelected)]
-                .push(score.map(text))
-                .spacing(8)
-                .width(Fill)
+        // Each choice is a bordered block, clickable anywhere; the White and
+        // Black blocks are painted in their side's colour.
+        let group = |label: &'static str, side: Side, score: String, swatch: style::Swatch| {
+            let block = container(
+                column![
+                    radio(label, side, Some(self.side), Message::SideSelected)
+                        .style(style::side_radio(swatch)),
+                    text(score),
+                ]
+                .spacing(8),
+            )
+            .padding(12)
+            .width(Fill)
+            .style(style::side_block(swatch));
+            mouse_area(block).on_press(Message::SideSelected(side))
         };
         let sides = row![
-            group("Both", Side::Both, Some(format!("Total: {total_score}"))),
-            group("White", Side::White, Some(format!("White: {}", heatmap.white_score()))),
-            group("Black", Side::Black, Some(format!("Black: {}", heatmap.black_score()))),
-            group("None", Side::Neither, None),
+            group(
+                "Both",
+                Side::Both,
+                format!("Total: {total_score}"),
+                style::Swatch::Plain
+            ),
+            group(
+                "White",
+                Side::White,
+                format!("White: {}", heatmap.white_score()),
+                style::Swatch::White
+            ),
+            group(
+                "Black",
+                Side::Black,
+                format!("Black: {}", heatmap.black_score()),
+                style::Swatch::Black
+            ),
+            // Blank score line keeps the four blocks the same height.
+            group("None", Side::Neither, " ".into(), style::Swatch::Plain),
         ]
         .spacing(gap);
 
@@ -435,8 +463,10 @@ impl App {
             self.game_list(),
             text(&self.status).size(13).style(style::muted),
             file_actions,
+            space().height(SECTION_GAP),
             progress,
             moves,
+            space().height(SECTION_GAP),
             sides,
         ]
         .spacing(12)

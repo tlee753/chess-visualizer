@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use iced::border::{Border, Radius};
 use iced::font::Family;
 use iced::theme::Palette;
-use iced::widget::{button, container};
+use iced::widget::{button, container, radio};
 use iced::{Background, Color, Font, Theme, color};
 
 pub const LEXEND: Font = Font {
@@ -181,6 +181,60 @@ pub fn list_item(theme: &Theme, status: button::Status, selected: bool) -> butto
         primary_button(theme, status)
     } else {
         link_button(theme, status)
+    }
+}
+
+/// How a heat map choice block is painted.
+#[derive(Debug, Clone, Copy)]
+pub enum Swatch {
+    /// Matches the other panels.
+    Plain,
+    /// Painted white with black text.
+    White,
+    /// Painted black with white text.
+    Black,
+}
+
+impl Swatch {
+    /// (fill, ink) for the painted swatches.
+    fn colors(self) -> Option<(Color, Color)> {
+        match self {
+            Swatch::Plain => None,
+            Swatch::White => Some((Color::WHITE, Color::BLACK)),
+            Swatch::Black => Some((Color::BLACK, Color::WHITE)),
+        }
+    }
+}
+
+/// Block around a heat map choice. Painted blocks are outlined in the theme's
+/// text colour, so the white block shows on the light theme and the black
+/// block on the dark one.
+pub fn side_block(swatch: Swatch) -> impl Fn(&Theme) -> container::Style {
+    move |theme| match swatch.colors() {
+        None => panel(theme),
+        Some((fill, ink)) => container::Style {
+            background: Some(fill.into()),
+            text_color: Some(ink),
+            border: rounded(RADIUS, theme.palette().text),
+            ..Default::default()
+        },
+    }
+}
+
+/// Radio button drawn in the block's ink colour on the painted swatches.
+pub fn side_radio(swatch: Swatch) -> impl Fn(&Theme, radio::Status) -> radio::Style {
+    move |theme, status| {
+        let base = radio::default(theme, status);
+        match swatch.colors() {
+            None => base,
+            Some((fill, ink)) => radio::Style {
+                background: fill.into(),
+                dot_color: ink,
+                border_color: ink,
+                text_color: Some(ink),
+                ..base
+            },
+        }
     }
 }
 
