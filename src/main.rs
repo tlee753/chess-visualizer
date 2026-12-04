@@ -11,17 +11,16 @@ use std::sync::LazyLock;
 use iced::keyboard::{self, Key, key::Named};
 use iced::widget::{
     button, center, column, container, mouse_area, opaque, radio, responsive, row, scrollable,
-    space, stack, svg, text, text_input,
+    space, stack, svg, text,
 };
 use iced::widget::selector;
 use iced::window;
 use iced::{Center, Color, Element, Fill, Rectangle, Size, Subscription, Task, Theme};
 use shakmaty::{Board, Color as PieceColor, File, Rank, Role, Square};
 
-use analysis::{Heatmap, Side, parse_board};
+use analysis::{Heatmap, Side};
 use pgn::Game;
 
-const STARTING_POSITION: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 const GITHUB_URL: &str = "https://github.com/tlee753/chess-visualizer";
 const WEBSITE_URL: &str = "http://tlee753.com/";
 
@@ -54,10 +53,6 @@ enum Message {
     RestartGame,
     PreviousMove,
     NextMove,
-    PositionChanged(String),
-    ShowHeatmap,
-    ClearText,
-    StartingPosition,
     SideSelected(Side),
     ToggleDarkMode,
     ToggleFullscreen,
@@ -73,11 +68,8 @@ struct App {
     game_name: Option<String>,
     game: Option<Game>,
     status: String,
-    position: String,
-    /// The position currently drawn, and whether its heat map is shown.
-    board: Option<Board>,
-    error: Option<String>,
     side: Side,
+    /// The imported PGN text.
     notepad: String,
     dark_mode: bool,
     fullscreen: bool,
@@ -90,11 +82,8 @@ impl App {
             game_name: None,
             game: None,
             status: "No game imported".into(),
-            position: String::new(),
-            board: None,
-            error: None,
             side: Side::Both,
-            notepad: EXAMPLE_POSITIONS.into(),
+            notepad: String::new(),
             dark_mode: true,
             fullscreen: false,
             dialog: None,
@@ -119,21 +108,7 @@ impl App {
             Message::RestartGame => self.step_game(Game::restart),
             Message::PreviousMove => self.step_game(Game::back),
             Message::NextMove => self.step_game(Game::forward),
-            Message::PositionChanged(position) => self.position = position,
-            Message::ShowHeatmap => self.show_heatmap(),
-            Message::ClearText => {
-                self.position.clear();
-                self.board = None;
-                self.error = None;
-            }
-            Message::StartingPosition => {
-                self.position = STARTING_POSITION.into();
-                self.show_heatmap();
-            }
-            Message::SideSelected(side) => {
-                self.side = side;
-                self.show_heatmap();
-            }
+            Message::SideSelected(side) => self.side = side,
             Message::ToggleDarkMode => self.dark_mode = !self.dark_mode,
             Message::ToggleFullscreen => {
                 self.fullscreen = !self.fullscreen;
@@ -187,9 +162,7 @@ impl App {
                 self.status = format!("Imported {file_name}");
                 self.game_name = path.file_stem().map(|s| s.to_string_lossy().into_owned());
                 self.notepad = text;
-                self.position = game.fen();
                 self.game = Some(game);
-                self.show_heatmap();
             }
             Err(e) => {
                 let file_name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -201,9 +174,6 @@ impl App {
     /// `<game>-ply-<n>` while showing a position from the imported game.
     fn screenshot_name(&self) -> Option<String> {
         let game = self.game.as_ref()?;
-        if game.fen() != self.position {
-            return None;
-        }
         let name = self.game_name.as_deref().unwrap_or("game");
         Some(format!("{name}-ply-{}", game.progress().0))
     }
@@ -211,22 +181,12 @@ impl App {
     fn step_game(&mut self, step: fn(&mut Game)) {
         if let Some(game) = &mut self.game {
             step(game);
-            self.position = game.fen();
-            self.show_heatmap();
         }
     }
 
-    fn show_heatmap(&mut self) {
-        if self.position.trim().is_empty() {
-            return;
-        }
-        match parse_board(&self.position) {
-            Ok(board) => {
-                self.board = Some(board);
-                self.error = None;
-            }
-            Err(e) => self.error = Some(e),
-        }
+    /// The imported game's current position, or the starting position.
+    fn board(&self) -> Board {
+        self.game.as_ref().map_or_else(Board::new, |game| game.board().clone())
     }
 
     fn subscription(&self) -> Subscription<Message> {
@@ -243,10 +203,8 @@ impl App {
     }
 
     fn view(&self) -> Element<'_, Message> {
-        let heatmap = self
-            .board
-            .as_ref()
-            .map(|board| Heatmap::new(board, self.side));
+        let board = self.board();
+        let heatmap = Heatmap::new(&board, self.side);
 
         // The board takes the full height first; the sidebar gets what's left,
         // but never less than its minimum width.
@@ -256,9 +214,8 @@ impl App {
                 .max(MIN_BOARD_SIZE);
             let square = ((side - 9.0 * style::SQUARE_GAP) / 8.0).floor();
             row![
-                container(board_view(self.board.as_ref(), heatmap.as_ref(), square))
-                    .padding(BOARD_PADDING),
-                self.sidebar(),
+                container(board_view(&board, &heatmap, square)).padding(BOARD_PADDING),
+                self.sidebar(&heatmap),
             ]
             .into()
         });
@@ -302,7 +259,7 @@ impl App {
         .into()
     }
 
-    fn sidebar(&self) -> Element<'_, Message> {
+    fn sidebar(&self, heatmap: &Heatmap) -> Element<'_, Message> {
         let action = |label: &'static str, message: Message| {
             button(text(label).size(13))
                 .padding([8, 14])
@@ -310,15 +267,19 @@ impl App {
                 .on_press(message)
         };
 
-        let score = self
-            .board
-            .as_ref()
-            .map_or(0, |board| Heatmap::new(board, self.side).score());
+        let (ply, total) = self.game.as_ref().map_or((0, 0), Game::progress);
+        let progress = text(format!("Move {} of {}", ply.div_ceil(2), total.div_ceil(2)));
 
-        let progress = self.game.as_ref().map(|game| {
-            let (ply, total) = game.progress();
-            text(format!("Move {} of {}", ply.div_ceil(2), total.div_ceil(2))).size(13)
-        });
+        let total_score = match heatmap.score() {
+            n if n > 0 => format!("+{n}"),
+            n => n.to_string(),
+        };
+        let scores = row![
+            text(format!("White: {}", heatmap.white_score())),
+            text(format!("Black: {}", heatmap.black_score())),
+            text(format!("Total: {total_score}")),
+        ]
+        .spacing(24);
 
         let sides = row![
             radio("Both", Side::Both, Some(self.side), Message::SideSelected),
@@ -337,43 +298,35 @@ impl App {
                 .on_press(Message::OpenUrl(WEBSITE_URL)),
         ];
 
+        // Sized to its text; only scrolls once that no longer fits the window.
+        let notepad = (!self.notepad.is_empty()).then(|| {
+            container(scrollable(text(&self.notepad).size(13)).width(Fill))
+                .padding(12)
+                .width(Fill)
+                .style(style::panel)
+        });
+
         column![
+            text(&self.status).size(13).style(style::muted),
             row![
                 action("Open File", Message::OpenFile),
                 action("Restart Game", Message::RestartGame),
-                action("Previous Move", Message::PreviousMove),
-                action("Next Move", Message::NextMove),
-            ]
-            .spacing(8)
-            .wrap(),
-            row![text(&self.status).size(13).style(style::muted).width(Fill)]
-                .push(progress)
-                .spacing(12),
-            text_input("Enter position here", &self.position)
-                .on_input(Message::PositionChanged)
-                .padding(8)
-                .style(style::input)
-                .on_submit(Message::ShowHeatmap),
-            self.error
-                .as_ref()
-                .map(|e| text(e).size(13).style(text::danger)),
-            row![
-                action("Clear Text", Message::ClearText),
-                action("Starting Position", Message::StartingPosition),
                 action("Screenshot", Message::Screenshot),
             ]
             .spacing(8)
             .wrap(),
+            progress,
+            row![
+                action("Previous Move", Message::PreviousMove),
+                action("Next Move", Message::NextMove),
+            ]
+            .spacing(8),
             sides,
-            text(format!("Score: {score}")),
-            // Sized to its text; only scrolls once that no longer fits the window.
-            container(scrollable(text(&self.notepad).size(13)).width(Fill))
-                .padding(12)
-                .width(Fill)
-                .style(style::panel),
-            space::vertical(),
-            footer,
+            scores,
         ]
+        .push(notepad)
+        .push(space::vertical())
+        .push(footer)
         .spacing(12)
         .padding([4, 10])
         .width(Fill)
@@ -389,7 +342,6 @@ fn shortcut(key: Key) -> Option<Message> {
         Key::Character(c) => match c.to_ascii_lowercase().as_str() {
             "k" => Some(Message::PreviousMove),
             "j" => Some(Message::NextMove),
-            "h" => Some(Message::ShowHeatmap),
             "r" => Some(Message::RestartGame),
             "n" | "c" => Some(Message::SideSelected(Side::Neither)),
             "w" => Some(Message::SideSelected(Side::White)),
@@ -405,19 +357,13 @@ fn shortcut(key: Key) -> Option<Message> {
     }
 }
 
-fn board_view<'a>(
-    board: Option<&Board>,
-    heatmap: Option<&Heatmap>,
-    size: f32,
-) -> Element<'a, Message> {
+fn board_view<'a>(board: &Board, heatmap: &Heatmap, size: f32) -> Element<'a, Message> {
     let ranks = (0..8).rev().map(|rank| {
         let squares = (0..8).map(|file| {
             let square = Square::from_coords(File::new(file), Rank::new(rank));
-            let color = heatmap
-                .and_then(|map| heat_color(map, square))
-                .unwrap_or(if square.is_light() { LIGHT_SQUARE } else { DARK_SQUARE });
+            let color = heat_color(heatmap, square).unwrap_or(if square.is_light() { LIGHT_SQUARE } else { DARK_SQUARE });
 
-            let piece = board.and_then(|b| b.piece_at(square)).map(|piece| {
+            let piece = board.piece_at(square).map(|piece| {
                 svg(PIECES[piece_index(piece.color, piece.role)].clone())
                     .width(Fill)
                     .height(Fill)
@@ -513,24 +459,12 @@ fn modal<'a>(dialog: Dialog) -> Element<'a, Message> {
     )
 }
 
-const EXAMPLE_POSITIONS: &str = "Example FEN positions:
-
-Opera Game Mate:
-1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5
-
-Back Rank Checkmate:
-R5k1/5ppp/8/8/8/8/8/6K1
-
-Game of the Century Checkmate:
-1Q6/5pk1/2p3p1/1p2N2p/1b5P/1bn5/2r3P1/2K5";
-
 const ABOUT: &str = "Chess Visualizer was designed and created by tlee753. It is licensed under the MIT open source license for use, modification, and reproduction. Piece artwork by Colin M.L. Burnett (CC BY-SA 3.0).\n\nThank you for using Chess Visualizer!";
 
-const INSTRUCTIONS: &str = "Choose a PGN game file with \"Open File\", or type the beginning of a FEN string into the position box, then press Enter.\n\nGreen squares are controlled by white: the stronger the green, the stronger the control. Red squares are controlled by black. Yellow squares are under tension: white and black control them equally. Grey or white squares are not controlled by either side.\n\nUse J/K or the arrow keys to step through a game, R to restart, and W, B, T or N to show white, black, both or no heat map.";
+const INSTRUCTIONS: &str = "Choose a PGN game file with \"Open File\". Until then the board shows the starting position.\n\nGreen squares are controlled by white: the stronger the green, the stronger the control. Red squares are controlled by black. Yellow squares are under tension: white and black control them equally. Grey or white squares are not controlled by either side.\n\nThe scores count every square each side attacks; the total is white minus black.\n\nUse J/K or the arrow keys to step through a game, R to restart, and W, B, T or N to show white, black, both or no heat map.";
 
 const SHORTCUTS: &str = "J / → / ↑: Next move
 K / ← / ↓: Previous move
-H: Display heat map
 R: Restart game
 N: No heat map
 W: White heat map

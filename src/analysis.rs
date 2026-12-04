@@ -4,7 +4,7 @@
 //! black piece attacking it. A square attacked equally (and at least once) by
 //! both sides is "under tension".
 
-use shakmaty::{Board, Color, File, Piece, Rank, Square, attacks};
+use shakmaty::{Board, Color, Square, attacks};
 
 /// Which side's attacks to count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -69,50 +69,29 @@ impl Heatmap {
         self.white[i] > 0 && self.white[i] == self.black[i]
     }
 
-    /// Total control across the board; positive favours white.
+    /// Total white attacks across the board.
+    pub fn white_score(&self) -> i32 {
+        self.white.iter().map(|&n| i32::from(n)).sum()
+    }
+
+    /// Total black attacks across the board.
+    pub fn black_score(&self) -> i32 {
+        self.black.iter().map(|&n| i32::from(n)).sum()
+    }
+
+    /// White minus black; positive favours white.
     pub fn score(&self) -> i32 {
-        Square::ALL.iter().map(|&sq| self.control(sq)).sum()
+        self.white_score() - self.black_score()
     }
-}
-
-/// Parses the piece-placement part of a FEN string.
-///
-/// Like the original viewer this is lenient: only the first field is read,
-/// `/` separators are optional, and a short string leaves the rest of the
-/// board empty, so the beginning of a FEN string is enough.
-pub fn parse_board(fen: &str) -> Result<Board, String> {
-    let placement = fen.split_whitespace().next().unwrap_or("");
-    let mut board = Board::empty();
-    let mut index: u32 = 0;
-
-    for ch in placement.chars() {
-        if ch == '/' {
-            continue;
-        }
-        if let Some(skip) = ch.to_digit(10).filter(|d| (1..=8).contains(d)) {
-            index += skip;
-        } else if let Some(piece) = Piece::from_char(ch) {
-            if index >= 64 {
-                return Err("Position has more than 64 squares.".into());
-            }
-            let square = Square::from_coords(File::new(index % 8), Rank::new(7 - index / 8));
-            board.set_piece_at(square, piece);
-            index += 1;
-        } else {
-            return Err(format!("Unexpected character '{ch}' in position."));
-        }
-
-        if index > 64 {
-            return Err("Position has more than 64 squares.".into());
-        }
-    }
-
-    Ok(board)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse_board(fen: &str) -> Result<Board, shakmaty::fen::ParseFenError> {
+        Board::from_ascii_board_fen(fen.as_bytes())
+    }
 
     const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 
@@ -134,6 +113,8 @@ mod tests {
         let black = Heatmap::new(&board, Side::Black);
         assert!(white.score() > 0);
         assert_eq!(white.score(), -black.score());
+        assert_eq!(white.white_score(), black.black_score());
+        assert_eq!(white.black_score(), 0);
         assert_eq!(white.control(Square::F6), 0);
 
         let neither = Heatmap::new(&board, Side::Neither);
@@ -153,14 +134,5 @@ mod tests {
         let map = Heatmap::new(&parse_board("8/8/8/8/8/8/P7/R7").unwrap(), Side::Both);
         assert_eq!(map.control(Square::A2), 1);
         assert_eq!(map.control(Square::A3), 0);
-    }
-
-    #[test]
-    fn lenient_parsing() {
-        let board = parse_board("R5k1/5ppp/8/8/8/8/8/6K1 w - - 0 1").unwrap();
-        assert_eq!(board.occupied().count(), 6);
-        assert!(parse_board("rnbqkbnr").is_ok());
-        assert!(parse_board("rnbqxbnr").is_err());
-        assert!(parse_board("8/8/8/8/8/8/8/8/K").is_err());
     }
 }

@@ -2,7 +2,7 @@
 
 use shakmaty::fen::Fen;
 use shakmaty::san::SanPlus;
-use shakmaty::{CastlingMode, Chess, EnPassantMode, Position};
+use shakmaty::{Board, CastlingMode, Chess, Position};
 
 /// A game as the list of positions along its main line.
 #[derive(Debug, Clone)]
@@ -32,7 +32,14 @@ impl Game {
         Ok(Self { positions, cursor: 0 })
     }
 
+    /// The current position's pieces.
+    pub fn board(&self) -> &Board {
+        self.positions[self.cursor].board()
+    }
+
+    #[cfg(test)]
     pub fn fen(&self) -> String {
+        use shakmaty::EnPassantMode;
         Fen::from_position(&self.positions[self.cursor], EnPassantMode::Legal).to_string()
     }
 

@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use iced::border::{Border, Radius};
 use iced::font::Family;
 use iced::theme::Palette;
-use iced::widget::{button, container, text_input};
+use iced::widget::{button, container};
 use iced::{Background, Color, Font, Theme, color};
 
 pub const LEXEND: Font = Font {
@@ -172,21 +172,6 @@ pub fn link_button(theme: &Theme, status: button::Status) -> button::Style {
             ..Default::default()
         },
         ..Default::default()
-    }
-}
-
-pub fn input(theme: &Theme, status: text_input::Status) -> text_input::Style {
-    let t = tokens(theme);
-    let base = text_input::default(theme, status);
-    let border_color = match status {
-        text_input::Status::Focused { .. } => theme.palette().primary,
-        _ => t.border,
-    };
-    text_input::Style {
-        background: theme.palette().background.into(),
-        border: rounded(RADIUS, border_color),
-        placeholder: t.muted,
-        ..base
     }
 }
 
