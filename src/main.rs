@@ -354,11 +354,10 @@ impl App {
             .wrap(),
             sides,
             text(format!("Score: {score}")),
+            // Sized to its text; only scrolls once that no longer fits the window.
             container(scrollable(text(&self.notepad).size(13)).width(Fill))
                 .padding(12)
                 .width(Fill)
-                .height(Fill)
-                .max_height(360)
                 .style(style::panel),
             space::vertical(),
             footer,
