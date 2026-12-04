@@ -27,6 +27,13 @@ const WEBSITE_URL: &str = "http://tlee753.com/";
 
 const BOARD_ID: &str = "board";
 const GAME_LIST_ID: &str = "game-list";
+const LIST_ROWS: f32 = 8.0;
+const LIST_ROW_HEIGHT: f32 = 30.0;
+const LIST_ROW_GAP: f32 = 2.0;
+/// Below this, the file buttons go two to a row instead of four.
+const MIN_BUTTON_WIDTH: f32 = 130.0;
+const SIDEBAR_PADDING: f32 = 10.0;
+const SIDEBAR_SPACING: f32 = 8.0;
 const BOARD_PADDING: f32 = 10.0;
 const SIDEBAR_MIN_WIDTH: f32 = 420.0;
 const MIN_BOARD_SIZE: f32 = 160.0;
@@ -273,8 +280,9 @@ impl App {
                 .min(size.width - SIDEBAR_MIN_WIDTH - 2.0 * BOARD_PADDING)
                 .max(MIN_BOARD_SIZE);
             let square = ((side - 9.0 * style::SQUARE_GAP) / 8.0).floor();
+            let sidebar_width = size.width - side - 2.0 * BOARD_PADDING;
             row![
-                self.sidebar(&heatmap),
+                self.sidebar(&heatmap, sidebar_width),
                 container(board_view(&board, &heatmap, square)).padding(BOARD_PADDING),
             ]
             .into()
@@ -338,86 +346,101 @@ impl App {
             let items = self.games.iter().map(|path| {
                 let name = path.file_stem().unwrap_or_default().to_string_lossy();
                 let selected = self.game_path.as_ref() == Some(path);
-                button(text(name.into_owned()).size(13))
+                button(text(name.into_owned()).size(13).height(Fill).align_y(Center))
                     .width(Fill)
-                    .padding([6, 10])
+                    .height(LIST_ROW_HEIGHT)
+                    .padding([0, 10])
                     .style(move |theme, status| style::list_item(theme, status, selected))
                     .on_press(Message::SelectGame(path.clone()))
                     .into()
             });
-            scrollable(column(items).spacing(2)).id(GAME_LIST_ID).height(Fill).into()
+            scrollable(column(items).spacing(LIST_ROW_GAP)).id(GAME_LIST_ID).into()
         };
 
-        container(column![text(heading).size(13).style(style::muted), body].spacing(8))
-            .padding(10)
-            .width(Fill)
-            .height(Fill)
-            .style(style::panel)
-            .into()
+        // Tall enough for LIST_ROWS games; longer folders scroll.
+        let list_height = LIST_ROWS * LIST_ROW_HEIGHT + (LIST_ROWS - 1.0) * LIST_ROW_GAP;
+        container(
+            column![
+                text(heading).size(13).style(style::muted),
+                container(body).height(list_height),
+            ]
+            .spacing(8),
+        )
+        .padding(10)
+        .width(Fill)
+        .style(style::panel)
+        .into()
     }
 
-    fn sidebar(&self, heatmap: &Heatmap) -> Element<'_, Message> {
+    fn sidebar(&self, heatmap: &Heatmap, width: f32) -> Element<'_, Message> {
         let action = |label: &'static str, message: Message| {
-            button(text(label).size(13))
-                .padding([8, 14])
+            button(text(label).size(13).width(Fill).align_x(Center))
+                .width(Fill)
+                .padding([8, 10])
                 .style(style::primary_button)
                 .on_press(message)
         };
+        let gap = SIDEBAR_SPACING;
+
+        // Four across when each gets enough room, otherwise two rows of two.
+        let quarter = (width - 2.0 * SIDEBAR_PADDING - 3.0 * gap) / 4.0;
+        let [open, folder, restart, shot] = [
+            action("Open File", Message::OpenFile),
+            action("Open Folder", Message::OpenFolder),
+            action("Restart Game", Message::RestartGame),
+            action("Screenshot", Message::Screenshot),
+        ];
+        let file_actions: Element<'_, Message> = if quarter >= MIN_BUTTON_WIDTH {
+            row![open, folder, restart, shot].spacing(gap).into()
+        } else {
+            column![
+                row![open, folder].spacing(gap),
+                row![restart, shot].spacing(gap),
+            ]
+            .spacing(gap)
+            .into()
+        };
 
         let (ply, total) = self.game.as_ref().map_or((0, 0), Game::progress);
-        let progress = text(format!("Move {} of {}", ply.div_ceil(2), total.div_ceil(2)));
+        let progress = text(format!("Move {} of {}", ply.div_ceil(2), total.div_ceil(2)))
+            .width(Fill)
+            .align_x(Center);
 
+        let moves = row![
+            action("Previous Move", Message::PreviousMove),
+            action("Next Move", Message::NextMove),
+        ]
+        .spacing(gap);
+
+        // Each heat map choice sits above its score, a quarter of the row each.
         let total_score = match heatmap.score() {
             n if n > 0 => format!("+{n}"),
             n => n.to_string(),
         };
-        let scores = row![
-            text(format!("White: {}", heatmap.white_score())),
-            text(format!("Black: {}", heatmap.black_score())),
-            text(format!("Total: {total_score}")),
-        ]
-        .spacing(24);
-
+        let group = |label: &'static str, side: Side, score: Option<String>| {
+            column![radio(label, side, Some(self.side), Message::SideSelected)]
+                .push(score.map(text))
+                .spacing(8)
+                .width(Fill)
+        };
         let sides = row![
-            radio("Both", Side::Both, Some(self.side), Message::SideSelected),
-            radio("White", Side::White, Some(self.side), Message::SideSelected),
-            radio("Black", Side::Black, Some(self.side), Message::SideSelected),
-            radio("None", Side::Neither, Some(self.side), Message::SideSelected),
+            group("Both", Side::Both, Some(format!("Total: {total_score}"))),
+            group("White", Side::White, Some(format!("White: {}", heatmap.white_score()))),
+            group("Black", Side::Black, Some(format!("Black: {}", heatmap.black_score()))),
+            group("None", Side::Neither, None),
         ]
-        .spacing(16);
-
-        let footer = row![
-            button(text("GitHub").size(13))
-                .style(style::link_button)
-                .on_press(Message::OpenUrl(GITHUB_URL)),
-            button(text("tlee753.com").size(13))
-                .style(style::link_button)
-                .on_press(Message::OpenUrl(WEBSITE_URL)),
-        ];
+        .spacing(gap);
 
         column![
             self.game_list(),
             text(&self.status).size(13).style(style::muted),
-            row![
-                action("Open File", Message::OpenFile),
-                action("Open Folder", Message::OpenFolder),
-                action("Restart Game", Message::RestartGame),
-                action("Screenshot", Message::Screenshot),
-            ]
-            .spacing(8)
-            .wrap(),
+            file_actions,
             progress,
-            row![
-                action("Previous Move", Message::PreviousMove),
-                action("Next Move", Message::NextMove),
-            ]
-            .spacing(8),
+            moves,
             sides,
-            scores,
         ]
-        .push(footer)
         .spacing(12)
-        .padding([4, 10])
+        .padding([4.0, SIDEBAR_PADDING])
         .width(Fill)
         .into()
     }
@@ -526,15 +549,28 @@ fn modal<'a>(dialog: Dialog) -> Element<'a, Message> {
         Dialog::Shortcuts => ("Keyboard Shortcuts", SHORTCUTS),
     };
 
+    let links = (dialog == Dialog::About).then(|| {
+        let link = |label: &'static str, url: &'static str| {
+            button(text(label).size(13))
+                .padding([6, 10])
+                .style(style::link_button)
+                .on_press(Message::OpenUrl(url))
+        };
+        row![link("GitHub", GITHUB_URL), link("tlee753.com", WEBSITE_URL)].spacing(8)
+    });
+
     let card = container(
         column![
             text(title).size(20),
             text(body),
+        ]
+        .push(links)
+        .push(
             button("Close")
                 .padding([8, 18])
                 .style(style::primary_button)
                 .on_press(Message::CloseDialog),
-        ]
+        )
         .spacing(16)
         .align_x(Center),
     )
