@@ -460,7 +460,7 @@ fn piece_index(color: PieceColor, role: Role) -> usize {
 static PIECES: LazyLock<[svg::Handle; 12]> = LazyLock::new(|| {
     macro_rules! piece {
         ($name:literal) => {
-            svg::Handle::from_memory(include_bytes!(concat!("../assets/pieces/svg/", $name, ".svg")).as_slice())
+            svg::Handle::from_memory(include_bytes!(concat!("../assets/pieces/", $name, ".svg")).as_slice())
         };
     }
     [

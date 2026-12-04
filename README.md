@@ -9,9 +9,6 @@ Open source chess program devised to create a psuedo heat map of a chess board w
 
 Open a `.pgn` file (examples live in `assets/example-games`) or paste a FEN position, then display the heatmap. `cargo test` runs the analysis and PGN tests.
 
-### Screenshot
-![Demo](/assets/screenshots/frontend-1.9.png)
-
 ### Long Term Vision
 I really hope that far more mainstream chess programs will implement the ideas I have presented on this project within their chess platforms. This is really just a feature I was keen to explore and happened to have the programming know how to try it out. Long term it will be hard to maintain as an individual and therefore I hope the merits of teaching chess visually will be realized.
 
@@ -22,12 +19,11 @@ I really hope that far more mainstream chess programs will implement the ideas I
     - `main.rs` : UI
     - `style.rs` : light/dark themes matching tlee753.com
 - `assets/fonts` : Lexend (OFL 1.1)
-- `assets/pieces/svg` : piece artwork (cburnett set, CC BY-SA 3.0)
+- `assets/pieces` : piece artwork (cburnett set, CC BY-SA 3.0)
 - `assets/example-games` : example `.pgn` games
-- `release` : jar files from the original Java/JavaFX version (see the `master` branch history)
+- `assets/visualization` : heatmap concept images
 
-### Design Layout
-![Design](/assets/chess-app-design-1.jpg)
+The original Java/JavaFX version lives on the `master` branch.
 
 ### TODO
 - [x] about/instruction pop up boxes
