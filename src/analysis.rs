@@ -13,6 +13,8 @@ pub enum Side {
     Both,
     White,
     Black,
+    /// No heat map: nothing is counted.
+    Neither,
 }
 
 impl Side {
@@ -21,6 +23,7 @@ impl Side {
             Side::Both => true,
             Side::White => color == Color::White,
             Side::Black => color == Color::Black,
+            Side::Neither => false,
         }
     }
 }
@@ -132,6 +135,9 @@ mod tests {
         assert!(white.score() > 0);
         assert_eq!(white.score(), -black.score());
         assert_eq!(white.control(Square::F6), 0);
+
+        let neither = Heatmap::new(&board, Side::Neither);
+        assert!(Square::ALL.iter().all(|&sq| neither.control(sq) == 0 && !neither.tension(sq)));
     }
 
     #[test]

@@ -58,7 +58,6 @@ enum Message {
     NextMove,
     PositionChanged(String),
     ShowHeatmap,
-    ResetBoard,
     ClearText,
     StartingPosition,
     SideSelected(Side),
@@ -80,7 +79,6 @@ struct App {
     position: String,
     /// The position currently drawn, and whether its heat map is shown.
     board: Option<Board>,
-    show_heat: bool,
     error: Option<String>,
     side: Side,
     notepad: String,
@@ -98,7 +96,6 @@ impl App {
             status: "No game imported".into(),
             position: String::new(),
             board: None,
-            show_heat: false,
             error: None,
             side: Side::Both,
             notepad: EXAMPLE_POSITIONS.into(),
@@ -131,7 +128,6 @@ impl App {
             Message::NextMove => self.step_game(Game::forward),
             Message::PositionChanged(position) => self.position = position,
             Message::ShowHeatmap => self.show_heatmap(),
-            Message::ResetBoard => self.show_heat = false,
             Message::ClearText => {
                 self.position.clear();
                 self.board = None;
@@ -240,7 +236,6 @@ impl App {
         match parse_board(&self.position) {
             Ok(board) => {
                 self.board = Some(board);
-                self.show_heat = true;
                 self.error = None;
             }
             Err(e) => self.error = Some(e),
@@ -264,7 +259,6 @@ impl App {
         let heatmap = self
             .board
             .as_ref()
-            .filter(|_| self.show_heat)
             .map(|board| Heatmap::new(board, self.side));
 
         // The board takes the full height first; the sidebar gets what's left,
@@ -333,7 +327,6 @@ impl App {
         let score = self
             .board
             .as_ref()
-            .filter(|_| self.show_heat)
             .map_or(0, |board| Heatmap::new(board, self.side).score());
 
         let progress = self.game.as_ref().map(|game| {
@@ -345,6 +338,7 @@ impl App {
             radio("Both", Side::Both, Some(self.side), Message::SideSelected),
             radio("White", Side::White, Some(self.side), Message::SideSelected),
             radio("Black", Side::Black, Some(self.side), Message::SideSelected),
+            radio("None", Side::Neither, Some(self.side), Message::SideSelected),
         ]
         .spacing(16);
 
@@ -388,8 +382,6 @@ impl App {
                 .as_ref()
                 .map(|e| text(e).size(13).style(text::danger)),
             row![
-                action("Display Heatmap", Message::ShowHeatmap),
-                action("Reset Board", Message::ResetBoard),
                 action("Clear Text", Message::ClearText),
                 action("Starting Position", Message::StartingPosition),
                 action("Screenshot", Message::Screenshot),
@@ -423,7 +415,7 @@ fn shortcut(key: Key) -> Option<Message> {
             "j" => Some(Message::NextMove),
             "h" => Some(Message::ShowHeatmap),
             "r" => Some(Message::RestartGame),
-            "c" => Some(Message::ResetBoard),
+            "n" | "c" => Some(Message::SideSelected(Side::Neither)),
             "w" => Some(Message::SideSelected(Side::White)),
             "b" => Some(Message::SideSelected(Side::Black)),
             "t" => Some(Message::SideSelected(Side::Both)),
@@ -558,13 +550,13 @@ Game of the Century Checkmate:
 
 const ABOUT: &str = "Chess Visualizer was designed and created by tlee753. It is licensed under the MIT open source license for use, modification, and reproduction. Piece artwork by Colin M.L. Burnett (CC BY-SA 3.0).\n\nThank you for using Chess Visualizer!";
 
-const INSTRUCTIONS: &str = "Choose a PGN game file with \"Open File\", or type the beginning of a FEN string into the position box, then click \"Display Heatmap\".\n\nGreen squares are controlled by white: the stronger the green, the stronger the control. Red squares are controlled by black. Yellow squares are under tension: white and black control them equally. Grey or white squares are not controlled by either side.\n\nUse J/K or the arrow keys to step through a game, R to restart, H to show the heatmap and C to clear it.";
+const INSTRUCTIONS: &str = "Choose a PGN game file with \"Open File\", or type the beginning of a FEN string into the position box, then press Enter.\n\nGreen squares are controlled by white: the stronger the green, the stronger the control. Red squares are controlled by black. Yellow squares are under tension: white and black control them equally. Grey or white squares are not controlled by either side.\n\nUse J/K or the arrow keys to step through a game, R to restart, and W, B, T or N to show white, black, both or no heat map.";
 
 const SHORTCUTS: &str = "J / → / ↑: Next move
 K / ← / ↓: Previous move
 H: Display heat map
 R: Restart game
-C: Clear heat map
+N: No heat map
 W: White heat map
 B: Black heat map
 T: Combined heat map
