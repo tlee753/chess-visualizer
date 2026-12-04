@@ -9,6 +9,14 @@ Open source chess program devised to create a psuedo heat map of a chess board w
 
 Open a `.pgn` file (examples live in `example-games`) or paste a FEN position, then display the heatmap. **Screenshot** (or `S`) saves just the board as a PNG next to the executable. `cargo test` runs the analysis and PGN tests.
 
+### Demo
+Fischer's "Game of the Century" (Byrne vs. Fischer, 1956), middlegame and final position:
+
+<p>
+  <img src="demo/game-of-the-century-ply-34.png" width="400" alt="Middlegame heatmap">
+  <img src="demo/game-of-the-century-ply-82.png" width="400" alt="Final position heatmap">
+</p>
+
 ### Long Term Vision
 I really hope that far more mainstream chess programs will implement the ideas I have presented on this project within their chess platforms. This is really just a feature I was keen to explore and happened to have the programming know how to try it out. Long term it will be hard to maintain as an individual and therefore I hope the merits of teaching chess visually will be realized.
 
@@ -21,7 +29,7 @@ I really hope that far more mainstream chess programs will implement the ideas I
     - `pieces` : SVG piece artwork
     - `lexend.ttf` : UI font
 - `example-games` : example `.pgn` games
-- `demo` : heatmap concept images
+- `demo` : screenshots used in this README
 
 The original Java/JavaFX version lives on the `master` branch.
 
