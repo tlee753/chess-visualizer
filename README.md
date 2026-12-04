@@ -51,4 +51,3 @@ cargo build --target x86_64-pc-windows-gnu --release
 - [ ] Toggle pieces on/off
 - [ ] Piece mobility analytic (total piece movement over a game)
 - [ ] Movable pieces
-- [ ] Small game database
