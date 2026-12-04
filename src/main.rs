@@ -16,7 +16,7 @@ use iced::widget::{
 use iced::widget::scrollable::RelativeOffset;
 use iced::widget::{operation, selector};
 use iced::window;
-use iced::{Center, Color, Element, Fill, Rectangle, Right, Size, Subscription, Task, Theme};
+use iced::{Center, Color, Element, Fill, Length, Rectangle, Right, Size, Subscription, Task, Theme};
 use shakmaty::{Board, Color as PieceColor, File, Rank, Role, Square};
 
 use analysis::{Heatmap, Side};
@@ -32,8 +32,6 @@ const GAME_LIST_ID: &str = "game-list";
 const LIST_ROWS: f32 = 8.0;
 const LIST_ROW_HEIGHT: f32 = 30.0;
 const LIST_ROW_GAP: f32 = 2.0;
-/// Below this, the file buttons go two to a row instead of four.
-const MIN_BUTTON_WIDTH: f32 = 130.0;
 const SIDEBAR_PADDING: f32 = 10.0;
 const SIDEBAR_SPACING: f32 = 8.0;
 /// Extra room between the file, move and heat map sections.
@@ -64,10 +62,14 @@ enum Dialog {
 enum Message {
     OpenFile,
     OpenFolder,
+    /// A file picker closed: the chosen file, or `None` if cancelled.
+    FilePicked(Option<PathBuf>),
+    FolderPicked(Option<PathBuf>),
     SelectGame(PathBuf),
     RestartGame,
     PreviousMove,
     NextMove,
+    JumpToEnd,
     SideSelected(Side),
     ToggleDarkMode,
     ToggleColorblind,
@@ -93,6 +95,8 @@ struct App {
     colorblind: bool,
     fullscreen: bool,
     dialog: Option<Dialog>,
+    /// A file or folder picker is open; further Open requests are ignored.
+    picking: bool,
 }
 
 impl App {
@@ -108,6 +112,7 @@ impl App {
             colorblind: false,
             fullscreen: false,
             dialog: None,
+            picking: false,
         }
     }
 
@@ -121,19 +126,38 @@ impl App {
 
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::OpenFile => {
-                if let Some(path) = self
+            // The pickers run as sheets and report back by message. A blocking
+            // picker would spin a nested macOS event loop inside `update`, and
+            // events arriving meanwhile made winit abort.
+            Message::OpenFile if !self.picking => {
+                self.picking = true;
+                let picker = self
                     .dialog_start()
                     .set_title("Open PGN File")
                     .add_filter("PGN", &["pgn"])
-                    .pick_file()
-                {
+                    .pick_file();
+                return Task::perform(picker, |file| {
+                    Message::FilePicked(file.map(|f| f.path().to_path_buf()))
+                });
+            }
+            Message::OpenFolder if !self.picking => {
+                self.picking = true;
+                let picker = self.dialog_start().set_title("Open Folder").pick_folder();
+                return Task::perform(picker, |folder| {
+                    Message::FolderPicked(folder.map(|f| f.path().to_path_buf()))
+                });
+            }
+            Message::OpenFile | Message::OpenFolder => {}
+            Message::FilePicked(file) => {
+                self.picking = false;
+                if let Some(path) = file {
                     self.import_game(&path);
                     return self.scroll_to_game();
                 }
             }
-            Message::OpenFolder => {
-                if let Some(folder) = self.dialog_start().set_title("Open Folder").pick_folder() {
+            Message::FolderPicked(folder) => {
+                self.picking = false;
+                if let Some(folder) = folder {
                     self.open_folder(&folder);
                     let name = folder.file_name().unwrap_or_default().to_string_lossy();
                     self.status = format!("Opened {name}: {} games", self.games.len());
@@ -144,6 +168,7 @@ impl App {
             Message::RestartGame => self.step_game(Game::restart),
             Message::PreviousMove => self.step_game(Game::back),
             Message::NextMove => self.step_game(Game::forward),
+            Message::JumpToEnd => self.step_game(Game::end),
             Message::SideSelected(side) => self.side = side,
             Message::ToggleDarkMode => self.dark_mode = !self.dark_mode,
             Message::ToggleColorblind => self.colorblind = !self.colorblind,
@@ -198,8 +223,8 @@ impl App {
     }
 
     /// A file dialog that starts in the folder being browsed.
-    fn dialog_start(&self) -> rfd::FileDialog {
-        let dialog = rfd::FileDialog::new();
+    fn dialog_start(&self) -> rfd::AsyncFileDialog {
+        let dialog = rfd::AsyncFileDialog::new();
         match &self.folder {
             Some(folder) => dialog.set_directory(folder),
             None => dialog,
@@ -293,9 +318,8 @@ impl App {
                 .min(size.width - SIDEBAR_MIN_WIDTH - 2.0 * BOARD_PADDING)
                 .max(MIN_BOARD_SIZE);
             let square = ((side - 9.0 * style::SQUARE_GAP) / 8.0).floor();
-            let sidebar_width = size.width - side - 2.0 * BOARD_PADDING;
             row![
-                self.sidebar(&heatmap, sidebar_width),
+                self.sidebar(&heatmap),
                 container(board_view(&board, &heatmap, self.side, self.heat_colors(), square)).padding(BOARD_PADDING),
             ]
             .into()
@@ -401,7 +425,7 @@ impl App {
         .into()
     }
 
-    fn sidebar(&self, heatmap: &Heatmap, width: f32) -> Element<'_, Message> {
+    fn sidebar(&self, heatmap: &Heatmap) -> Element<'_, Message> {
         let action = |label: &'static str, message: Message| {
             button(text(label).size(13).width(Fill).align_x(Center))
                 .width(Fill)
@@ -411,33 +435,39 @@ impl App {
         };
         let gap = SIDEBAR_SPACING;
 
-        // Four across when each gets enough room, otherwise two rows of two.
-        let quarter = (width - 2.0 * SIDEBAR_PADDING - 3.0 * gap) / 4.0;
-        let [open, folder, restart, shot] = [
+        // The sidebar is never narrower than SIDEBAR_MIN_WIDTH, so three
+        // buttons always fit on one row.
+        let file_actions = row![
             action("Open File", Message::OpenFile),
             action("Open Folder", Message::OpenFolder),
-            action("Restart Game", Message::RestartGame),
             action("Screenshot", Message::Screenshot),
-        ];
-        let file_actions: Element<'_, Message> = if quarter >= MIN_BUTTON_WIDTH {
-            row![open, folder, restart, shot].spacing(gap).into()
-        } else {
-            column![
-                row![open, folder].spacing(gap),
-                row![restart, shot].spacing(gap),
-            ]
-            .spacing(gap)
-            .into()
-        };
+        ]
+        .spacing(gap);
 
         let (ply, total) = self.game.as_ref().map_or((0, 0), Game::progress);
         let progress = text(format!("Move {} of {}", ply.div_ceil(2), total.div_ceil(2)))
             .width(Fill)
             .align_x(Center);
 
+        // Arrow buttons: square jumps to the start and end on the outside,
+        // wide previous / next between them.
+        let arrow = |icon: &svg::Handle, message: Message, width: Length| {
+            let icon = svg(icon.clone())
+                .width(ICON_SIZE)
+                .height(ICON_SIZE)
+                .style(style::button_icon);
+            button(center(icon))
+                .width(width)
+                .height(MOVE_BUTTON_SIZE)
+                .padding(0)
+                .style(style::primary_button)
+                .on_press(message)
+        };
         let moves = row![
-            action("Previous Move", Message::PreviousMove),
-            action("Next Move", Message::NextMove),
+            arrow(&ICONS.first, Message::RestartGame, Length::Fixed(MOVE_BUTTON_SIZE)),
+            arrow(&ICONS.previous, Message::PreviousMove, Fill),
+            arrow(&ICONS.next, Message::NextMove, Fill),
+            arrow(&ICONS.last, Message::JumpToEnd, Length::Fixed(MOVE_BUTTON_SIZE)),
         ]
         .spacing(gap);
 
@@ -453,9 +483,9 @@ impl App {
                 column![
                     radio(label, side, Some(self.side), Message::SideSelected)
                         .style(style::side_radio(swatch)),
-                    text(score),
+                    text(score).size(SCORE_SIZE).width(Fill).align_x(Center),
                 ]
-                .spacing(8),
+                .spacing(6),
             )
             .padding(12)
             .width(Fill)
@@ -478,19 +508,19 @@ impl App {
             group(
                 "White",
                 Side::White,
-                format!("White: {}", heatmap.white_score()),
+                heatmap.white_score().to_string(),
                 style::Swatch::White
             ),
             group(
                 "Both",
                 Side::Both,
-                format!("Net: {net_score}"),
+                net_score,
                 style::Swatch::Both(self.heat_colors())
             ),
             group(
                 "Tension",
                 Side::Tension,
-                format!("Squares: {}", heatmap.tension_squares()),
+                heatmap.tension_squares().to_string(),
                 style::Swatch::Tension(self.heat_colors())
             ),
             // Blank score line keeps the blocks the same height.
@@ -498,7 +528,7 @@ impl App {
             group(
                 "Black",
                 Side::Black,
-                format!("Black: {}", heatmap.black_score()),
+                heatmap.black_score().to_string(),
                 style::Swatch::Black
             ),
         ]
@@ -532,6 +562,8 @@ fn shortcut(key: Key) -> Option<Message> {
     match key.as_ref() {
         Key::Named(Named::ArrowLeft | Named::ArrowDown) => Some(Message::PreviousMove),
         Key::Named(Named::ArrowRight | Named::ArrowUp) => Some(Message::NextMove),
+        Key::Named(Named::Home) => Some(Message::RestartGame),
+        Key::Named(Named::End) => Some(Message::JumpToEnd),
         Key::Named(Named::Escape) => Some(Message::CloseDialog),
         Key::Character(c) => match c.to_ascii_lowercase().as_str() {
             "k" => Some(Message::PreviousMove),
@@ -608,6 +640,29 @@ fn piece_index(color: PieceColor, role: Role) -> usize {
 }
 
 /// Indexed by `piece_index`: white pawn..king, then black pawn..king.
+/// Score under each heat map choice.
+const SCORE_SIZE: f32 = 22.0;
+/// Height of the move buttons, and width of the square jump buttons.
+const MOVE_BUTTON_SIZE: f32 = 34.0;
+const ICON_SIZE: f32 = 16.0;
+
+struct Icons {
+    first: svg::Handle,
+    previous: svg::Handle,
+    next: svg::Handle,
+    last: svg::Handle,
+}
+
+static ICONS: LazyLock<Icons> = LazyLock::new(|| {
+    let icon = |bytes: &'static [u8]| svg::Handle::from_memory(bytes);
+    Icons {
+        first: icon(include_bytes!("icons/first.svg")),
+        previous: icon(include_bytes!("icons/previous.svg")),
+        next: icon(include_bytes!("icons/next.svg")),
+        last: icon(include_bytes!("icons/last.svg")),
+    }
+});
+
 static PIECES: LazyLock<[svg::Handle; 12]> = LazyLock::new(|| {
     macro_rules! piece {
         ($name:literal) => {
@@ -667,11 +722,12 @@ fn modal<'a>(dialog: Dialog) -> Element<'a, Message> {
 
 const ABOUT: &str = "Chess Visualizer was designed and created by tlee753. It is licensed under the MIT open source license for use, modification, and reproduction. Piece artwork by Colin M.L. Burnett (CC BY-SA 3.0).\n\nThank you for using Chess Visualizer!";
 
-const INSTRUCTIONS: &str = "Choose a PGN game with \"Open File\", or a folder of games with \"Open Folder\", then pick games from the list. Until then the board shows the starting position.\n\nGreen squares are controlled by white: the stronger the green, the stronger the control. Red squares are controlled by black. Yellow squares are under tension: white and black control them equally. The Tension view shows only those squares, darker the more pieces each side has on them. Grey or white squares are not controlled by either side. Colorblind Mode swaps green, red and yellow for cyan, magenta and neon green.\n\nThe scores count every square each side attacks; net is white minus black. Tension counts the squares under tension.\n\nUse J/K or the arrow keys to step through a game, R to restart, and W, B, T, E or N to show white, black, both, tension or no heat map.";
+const INSTRUCTIONS: &str = "Choose a PGN game with \"Open File\", or a folder of games with \"Open Folder\", then pick games from the list. Until then the board shows the starting position.\n\nGreen squares are controlled by white: the stronger the green, the stronger the control. Red squares are controlled by black. Yellow squares are under tension: white and black control them equally. The Tension view shows only those squares, darker the more pieces each side has on them. Grey or white squares are not controlled by either side. Colorblind Mode swaps green, red and yellow for cyan, magenta and neon green.\n\nThe scores count every square each side attacks; net is white minus black. Tension counts the squares under tension.\n\nUse J/K or the arrow keys to step through a game, R or Home to jump to the start, End to jump to the end, and W, B, T, E or N to show white, black, both, tension or no heat map.";
 
 const SHORTCUTS: &str = "J / → / ↑: Next move
 K / ← / ↓: Previous move
-R: Restart game
+R / Home: Jump to start
+End: Jump to end
 N: No heat map
 W: White heat map
 B: Black heat map

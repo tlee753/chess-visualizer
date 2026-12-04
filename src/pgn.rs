@@ -63,6 +63,10 @@ impl Game {
         self.cursor = (self.cursor + 1).min(self.positions.len() - 1);
     }
 
+    pub fn end(&mut self) {
+        self.cursor = self.positions.len() - 1;
+    }
+
     /// (current ply, total plies)
     pub fn progress(&self) -> (usize, usize) {
         (self.cursor, self.positions.len() - 1)
@@ -172,6 +176,9 @@ mod tests {
         let pgn = include_str!("../example-games/opera-game.pgn");
         let mut game = Game::parse(pgn).unwrap();
         assert_eq!(game.progress(), (0, 33));
+        game.end();
+        assert_eq!(game.progress(), (33, 33));
+        game.restart();
         assert_eq!(game.white.as_deref(), Some("Paul Morphy"));
         assert_eq!(game.black.as_deref(), Some("Duke Karl / Count Isouard"));
         for _ in 0..40 {

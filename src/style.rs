@@ -154,6 +154,13 @@ pub fn primary_button(theme: &Theme, status: button::Status) -> button::Style {
     }
 }
 
+/// Tints an icon inside a primary button to the button's text colour.
+pub fn button_icon(theme: &Theme, _status: iced::widget::svg::Status) -> iced::widget::svg::Style {
+    iced::widget::svg::Style {
+        color: Some(theme.extended_palette().primary.base.text),
+    }
+}
+
 /// Borderless button that looks like a link / menu item.
 pub fn link_button(theme: &Theme, status: button::Status) -> button::Style {
     let palette = theme.extended_palette();
