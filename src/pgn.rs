@@ -7,6 +7,9 @@ use shakmaty::{Board, CastlingMode, Chess, Position};
 /// A game as the list of positions along its main line.
 #[derive(Debug, Clone)]
 pub struct Game {
+    /// Player names from the `[White]` and `[Black]` tags, if present.
+    pub white: Option<String>,
+    pub black: Option<String>,
     positions: Vec<Chess>,
     cursor: usize,
 }
@@ -29,7 +32,12 @@ impl Game {
             positions.push(pos.clone());
         }
 
-        Ok(Self { positions, cursor: 0 })
+        Ok(Self {
+            white: player(pgn, "White"),
+            black: player(pgn, "Black"),
+            positions,
+            cursor: 0,
+        })
     }
 
     /// The current position's pieces.
@@ -61,17 +69,28 @@ impl Game {
     }
 }
 
-/// Honours a `[FEN "..."]` tag, otherwise the standard start position.
-fn start_position(pgn: &str) -> Result<Chess, String> {
-    let tag = pgn.lines().map(str::trim).find_map(|line| {
-        line.strip_prefix("[FEN ")?
+/// The value of the first `[name "..."]` tag.
+fn tag(pgn: &str, name: &str) -> Option<String> {
+    pgn.lines().map(str::trim).find_map(|line| {
+        line.strip_prefix('[')?
+            .strip_prefix(name)?
+            .strip_prefix(' ')?
             .trim_end_matches(']')
             .trim()
             .strip_prefix('"')?
             .strip_suffix('"')
             .map(str::to_owned)
-    });
-    match tag {
+    })
+}
+
+/// A player's name, skipping the "?" placeholder for unknown values.
+fn player(pgn: &str, side: &str) -> Option<String> {
+    tag(pgn, side).filter(|name| !name.trim().is_empty() && name != "?")
+}
+
+/// Honours a `[FEN "..."]` tag, otherwise the standard start position.
+fn start_position(pgn: &str) -> Result<Chess, String> {
+    match tag(pgn, "FEN") {
         None => Ok(Chess::default()),
         Some(fen) => Fen::from_ascii(fen.as_bytes())
             .map_err(|e| format!("Bad FEN tag: {e}"))?
@@ -153,6 +172,8 @@ mod tests {
         let pgn = include_str!("../example-games/opera-game.pgn");
         let mut game = Game::parse(pgn).unwrap();
         assert_eq!(game.progress(), (0, 33));
+        assert_eq!(game.white.as_deref(), Some("Paul Morphy"));
+        assert_eq!(game.black.as_deref(), Some("Duke Karl / Count Isouard"));
         for _ in 0..40 {
             game.forward();
         }

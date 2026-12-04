@@ -16,7 +16,7 @@ use iced::widget::{
 use iced::widget::scrollable::RelativeOffset;
 use iced::widget::{operation, selector};
 use iced::window;
-use iced::{Center, Color, Element, Fill, Rectangle, Size, Subscription, Task, Theme};
+use iced::{Center, Color, Element, Fill, Rectangle, Right, Size, Subscription, Task, Theme};
 use shakmaty::{Board, Color as PieceColor, File, Rank, Role, Square};
 
 use analysis::{Heatmap, Side};
@@ -441,13 +441,19 @@ impl App {
             .style(style::side_block(swatch));
             mouse_area(block).on_press(Message::SideSelected(side))
         };
+        // Player names sit over their side's block: White left, Black right.
+        let name = |name: Option<&String>| name.map_or("Unknown", String::as_str).to_owned();
+        let (white, black) = match &self.game {
+            Some(game) => (name(game.white.as_ref()), name(game.black.as_ref())),
+            None => ("White".to_owned(), "Black".to_owned()),
+        };
+        let players = row![
+            text(white).width(Fill),
+            text(black).width(Fill).align_x(Right),
+        ]
+        .spacing(gap);
+
         let sides = row![
-            group(
-                "Both",
-                Side::Both,
-                format!("Total: {total_score}"),
-                style::Swatch::Plain
-            ),
             group(
                 "White",
                 Side::White,
@@ -455,13 +461,19 @@ impl App {
                 style::Swatch::White
             ),
             group(
+                "Both",
+                Side::Both,
+                format!("Total: {total_score}"),
+                style::Swatch::Plain
+            ),
+            // Blank score line keeps the four blocks the same height.
+            group("None", Side::Neither, " ".into(), style::Swatch::Plain),
+            group(
                 "Black",
                 Side::Black,
                 format!("Black: {}", heatmap.black_score()),
                 style::Swatch::Black
             ),
-            // Blank score line keeps the four blocks the same height.
-            group("None", Side::Neither, " ".into(), style::Swatch::Plain),
         ]
         .spacing(gap);
 
@@ -473,6 +485,7 @@ impl App {
             progress,
             moves,
             space().height(SECTION_GAP),
+            players,
             sides,
         ]
         .spacing(12)
