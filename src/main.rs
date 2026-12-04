@@ -11,7 +11,7 @@ use iced::widget::{
     space, stack, svg, text, text_input,
 };
 use iced::window;
-use iced::{Center, Color, Element, Fill, Length, Size, Subscription, Task, Theme};
+use iced::{Center, Color, Element, Fill, Size, Subscription, Task, Theme};
 use shakmaty::{Board, Color as PieceColor, File, Rank, Role, Square};
 
 use analysis::{Heatmap, Side, parse_board};
@@ -20,6 +20,10 @@ use pgn::Game;
 const STARTING_POSITION: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 const GITHUB_URL: &str = "https://github.com/tlee753/chess-visualizer";
 const WEBSITE_URL: &str = "http://tlee753.com/";
+
+const BOARD_PADDING: f32 = 10.0;
+const SIDEBAR_MIN_WIDTH: f32 = 420.0;
+const MIN_BOARD_SIZE: f32 = 160.0;
 
 fn main() -> iced::Result {
     iced::application(App::new, App::update, App::view)
@@ -218,15 +222,20 @@ impl App {
             .filter(|_| self.show_heat)
             .map(|board| Heatmap::new(board, self.side));
 
-        let board = responsive(move |size| {
-            let square = ((size.width.min(size.height) - 9.0 * style::SQUARE_GAP) / 8.0).floor();
-            board_view(self.board.as_ref(), heatmap.as_ref(), square)
+        // The board takes the full height first; the sidebar gets what's left,
+        // but never less than its minimum width.
+        let content = responsive(move |size| {
+            let side = (size.height - 2.0 * BOARD_PADDING)
+                .min(size.width - SIDEBAR_MIN_WIDTH - 2.0 * BOARD_PADDING)
+                .max(MIN_BOARD_SIZE);
+            let square = ((side - 9.0 * style::SQUARE_GAP) / 8.0).floor();
+            row![
+                container(board_view(self.board.as_ref(), heatmap.as_ref(), square))
+                    .padding(BOARD_PADDING),
+                self.sidebar(),
+            ]
+            .into()
         });
-
-        let content = row![
-            container(board).width(Fill).height(Fill).padding(10),
-            self.sidebar(),
-        ];
 
         let page = container(column![self.toolbar(), content].spacing(6)).padding(8);
 
@@ -284,7 +293,7 @@ impl App {
 
         let progress = self.game.as_ref().map(|game| {
             let (ply, total) = game.progress();
-            text(format!("Move {} of {total}", ply.div_ceil(2))).size(13)
+            text(format!("Move {} of {}", ply.div_ceil(2), total.div_ceil(2))).size(13)
         });
 
         let sides = row![
@@ -346,15 +355,15 @@ impl App {
             container(scrollable(text(&self.notepad).size(13)).width(Fill))
                 .padding(12)
                 .width(Fill)
-                .height(360)
+                .height(Fill)
+                .max_height(360)
                 .style(style::panel),
             space::vertical(),
             footer,
         ]
         .spacing(12)
         .padding([4, 10])
-        .width(Length::FillPortion(1))
-        .max_width(560)
+        .width(Fill)
         .into()
     }
 }
@@ -409,12 +418,10 @@ fn board_view<'a>(
         row(squares).spacing(style::SQUARE_GAP).into()
     });
 
-    center(
-        container(column(ranks).spacing(style::SQUARE_GAP))
-            .padding(style::SQUARE_GAP)
-            .style(style::board_frame),
-    )
-    .into()
+    container(column(ranks).spacing(style::SQUARE_GAP))
+        .padding(style::SQUARE_GAP)
+        .style(style::board_frame)
+        .into()
 }
 
 const LIGHT_SQUARE: Color = Color::from_rgb8(0xf8, 0xf8, 0xff);
