@@ -6,7 +6,8 @@ description = "Chess heat map visualizer: shows which side controls each square"
 license = "MIT"
 
 [dependencies]
-iced = { version = "0.14", features = ["svg"] }
+iced = { version = "0.14", features = ["svg", "selector"] }
 shakmaty = "0.30"
 rfd = "0.18"
 open = "5"
+png = "0.18"

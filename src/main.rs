@@ -2,6 +2,7 @@
 
 mod analysis;
 mod pgn;
+mod screenshot;
 mod style;
 
 use std::path::PathBuf;
@@ -12,8 +13,9 @@ use iced::widget::{
     button, center, column, container, mouse_area, opaque, radio, responsive, row, scrollable,
     space, stack, svg, text, text_input,
 };
+use iced::widget::selector;
 use iced::window;
-use iced::{Center, Color, Element, Fill, Size, Subscription, Task, Theme};
+use iced::{Center, Color, Element, Fill, Rectangle, Size, Subscription, Task, Theme};
 use shakmaty::{Board, Color as PieceColor, File, Rank, Role, Square};
 
 use analysis::{Heatmap, Side, parse_board};
@@ -23,6 +25,7 @@ const STARTING_POSITION: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 const GITHUB_URL: &str = "https://github.com/tlee753/chess-visualizer";
 const WEBSITE_URL: &str = "http://tlee753.com/";
 
+const BOARD_ID: &str = "board";
 const BOARD_PADDING: f32 = 10.0;
 const SIDEBAR_MIN_WIDTH: f32 = 420.0;
 const MIN_BOARD_SIZE: f32 = 160.0;
@@ -64,10 +67,14 @@ enum Message {
     ShowDialog(Dialog),
     CloseDialog,
     OpenUrl(&'static str),
+    Screenshot,
+    ScreenshotTaken(window::Screenshot, Option<Rectangle>),
 }
 
 struct App {
     game_path: String,
+    /// File stem of the imported game, used to name screenshots.
+    game_name: Option<String>,
     game: Option<Game>,
     status: String,
     position: String,
@@ -86,6 +93,7 @@ impl App {
     fn new() -> Self {
         Self {
             game_path: String::new(),
+            game_name: None,
             game: None,
             status: "No game imported".into(),
             position: String::new(),
@@ -152,6 +160,26 @@ impl App {
             Message::OpenUrl(url) => {
                 let _ = open::that_detached(url);
             }
+            Message::Screenshot => {
+                if self.dialog.is_some() {
+                    return Task::none();
+                }
+                return selector::find(selector::id(BOARD_ID)).then(|target| {
+                    let bounds = target.map(|t| t.bounds());
+                    window::latest()
+                        .and_then(window::screenshot)
+                        .map(move |shot| Message::ScreenshotTaken(shot, bounds))
+                });
+            }
+            Message::ScreenshotTaken(shot, bounds) => {
+                self.status = match bounds
+                    .ok_or_else(|| "Could not find the board".to_string())
+                    .and_then(|b| screenshot::save(&shot, b, self.screenshot_name().as_deref()))
+                {
+                    Ok(path) => format!("Saved {}", path.display()),
+                    Err(e) => format!("Screenshot failed: {e}"),
+                };
+            }
         }
         Task::none()
     }
@@ -172,7 +200,9 @@ impl App {
 
         match result {
             Ok((text, game)) => {
-                self.status = format!("Imported {}", path.display());
+                let file_name = path.file_name().unwrap_or_default().to_string_lossy();
+                self.status = format!("Imported {file_name}");
+                self.game_name = path.file_stem().map(|s| s.to_string_lossy().into_owned());
                 self.notepad = text;
                 self.position = game.fen();
                 self.game = Some(game);
@@ -180,6 +210,16 @@ impl App {
             }
             Err(e) => self.status = format!("Could not import {}: {e}", path.display()),
         }
+    }
+
+    /// `<game>-ply-<n>` while showing a position from the imported game.
+    fn screenshot_name(&self) -> Option<String> {
+        let game = self.game.as_ref()?;
+        if game.fen() != self.position {
+            return None;
+        }
+        let name = self.game_name.as_deref().unwrap_or("game");
+        Some(format!("{name}-ply-{}", game.progress().0))
     }
 
     fn step_game(&mut self, step: fn(&mut Game)) {
@@ -349,6 +389,7 @@ impl App {
                 action("Reset Board", Message::ResetBoard),
                 action("Clear Text", Message::ClearText),
                 action("Starting Position", Message::StartingPosition),
+                action("Screenshot", Message::Screenshot),
             ]
             .spacing(8)
             .wrap(),
@@ -386,6 +427,7 @@ fn shortcut(key: Key) -> Option<Message> {
             "o" => Some(Message::OpenFile),
             "f" => Some(Message::ToggleFullscreen),
             "d" => Some(Message::ToggleDarkMode),
+            "s" => Some(Message::Screenshot),
             _ => None,
         },
         _ => None,
@@ -422,6 +464,7 @@ fn board_view<'a>(
     container(column(ranks).spacing(style::SQUARE_GAP))
         .padding(style::SQUARE_GAP)
         .style(style::board_frame)
+        .id(BOARD_ID)
         .into()
 }
 
@@ -525,4 +568,5 @@ T: Combined heat map
 O: Open file
 F: Toggle full screen
 D: Toggle dark mode
+S: Save board screenshot
 Esc: Close dialog";
