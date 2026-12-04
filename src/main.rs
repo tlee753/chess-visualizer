@@ -25,6 +25,8 @@ use pgn::Game;
 const GITHUB_URL: &str = "https://github.com/tlee753/chess-visualizer";
 const WEBSITE_URL: &str = "http://tlee753.com/";
 
+/// "3.0" from Cargo's "3.0.0".
+const VERSION: &str = concat!(env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"));
 const BOARD_ID: &str = "board";
 const GAME_LIST_ID: &str = "game-list";
 const LIST_ROWS: f32 = 8.0;
@@ -583,6 +585,9 @@ fn modal<'a>(dialog: Dialog) -> Element<'a, Message> {
         Dialog::Shortcuts => ("Keyboard Shortcuts", SHORTCUTS),
     };
 
+    let version = (dialog == Dialog::About)
+        .then(|| text(format!("Version {VERSION}")).size(13).style(style::muted));
+
     let links = (dialog == Dialog::About).then(|| {
         let link = |label: &'static str, url: &'static str| {
             button(text(label).size(13))
@@ -595,7 +600,7 @@ fn modal<'a>(dialog: Dialog) -> Element<'a, Message> {
 
     let card = container(
         column![
-            text(title).size(20),
+            column![text(title).size(20)].push(version).spacing(4).align_x(Center),
             text(body),
         ]
         .push(links)
