@@ -44,7 +44,7 @@ cargo build --target x86_64-pc-windows-gnu --release
 - [Lexend](https://www.lexend.com) font, [SIL Open Font License 1.1](https://openfontlicense.org)
 
 ### TODO
-- [ ] Clickable move list in the notepad
+- [ ] Clickable move list
 - [ ] Highlight the last move (outline its squares)
 - [ ] Notation arrows and highlighting
 - [ ] Tension-only heatmap view
