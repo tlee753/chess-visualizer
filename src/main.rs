@@ -176,7 +176,10 @@ impl App {
                     .ok_or_else(|| "Could not find the board".to_string())
                     .and_then(|b| screenshot::save(&shot, b, self.screenshot_name().as_deref()))
                 {
-                    Ok(path) => format!("Saved {}", path.display()),
+                    Ok(path) => format!(
+                        "Saved {} next to the program",
+                        path.file_name().unwrap_or_default().to_string_lossy()
+                    ),
                     Err(e) => format!("Screenshot failed: {e}"),
                 };
             }
@@ -373,9 +376,9 @@ impl App {
             ]
             .spacing(8)
             .wrap(),
-            row![text(&self.status).size(13).style(style::muted)].push(progress.map(|p| {
-                row![space::horizontal(), p].width(Fill)
-            })),
+            row![text(&self.status).size(13).style(style::muted).width(Fill)]
+                .push(progress)
+                .spacing(12),
             text_input("Enter position here", &self.position)
                 .on_input(Message::PositionChanged)
                 .padding(8)
@@ -550,7 +553,7 @@ Opera Game Mate:
 Back Rank Checkmate:
 R5k1/5ppp/8/8/8/8/8/6K1
 
-Fischer Immortal Checkmate:
+Game of the Century Checkmate:
 1Q6/5pk1/2p3p1/1p2N2p/1b5P/1bn5/2r3P1/2K5";
 
 const ABOUT: &str = "Chess Visualizer was designed and created by tlee753. It is licensed under the MIT open source license for use, modification, and reproduction. Piece artwork by Colin M.L. Burnett (CC BY-SA 3.0).\n\nThank you for using Chess Visualizer!";
