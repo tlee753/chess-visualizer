@@ -31,7 +31,7 @@ I really hope that far more mainstream chess programs will implement the ideas I
 - `example-games` : example `.pgn` games
 - `demo` : screenshots used in this README
 
-The original Java/JavaFX version lives on the `master` branch.
+The original Java/JavaFX version lives on the `java` branch.
 
 ### Windows Cross Compilation
 Needs the Windows target and the MinGW-w64 toolchain (`rustup target add x86_64-pc-windows-gnu`, `brew install mingw-w64`):
