@@ -6,29 +6,20 @@
 
 use shakmaty::{Board, Color, Square, attacks};
 
-/// Which side's attacks to count.
+/// Which heat map to paint. The scores always count both sides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Side {
     #[default]
     Both,
     White,
     Black,
-    /// No heat map: nothing is counted.
+    /// Only the squares under tension.
+    Tension,
+    /// No heat map.
     Neither,
 }
 
-impl Side {
-    fn counts(self, color: Color) -> bool {
-        match self {
-            Side::Both => true,
-            Side::White => color == Color::White,
-            Side::Black => color == Color::Black,
-            Side::Neither => false,
-        }
-    }
-}
-
-/// Per-square control values for one position.
+/// Per-square attack counts for one position.
 #[derive(Debug, Clone)]
 pub struct Heatmap {
     white: [u8; 64],
@@ -36,15 +27,12 @@ pub struct Heatmap {
 }
 
 impl Heatmap {
-    pub fn new(board: &Board, side: Side) -> Self {
+    pub fn new(board: &Board) -> Self {
         let mut white = [0u8; 64];
         let mut black = [0u8; 64];
         let occupied = board.occupied();
 
         for (square, piece) in board {
-            if !side.counts(piece.color) {
-                continue;
-            }
             let counts = match piece.color {
                 Color::White => &mut white,
                 Color::Black => &mut black,
@@ -57,16 +45,29 @@ impl Heatmap {
         Self { white, black }
     }
 
-    /// White attackers minus black attackers.
-    pub fn control(&self, square: Square) -> i32 {
+    /// Attackers counted by `side`: white minus black for `Both`, one side's
+    /// attackers (black as negative) for `White` and `Black`, none otherwise.
+    pub fn control(&self, square: Square, side: Side) -> i32 {
         let i = usize::from(square);
-        i32::from(self.white[i]) - i32::from(self.black[i])
+        let (white, black) = (i32::from(self.white[i]), i32::from(self.black[i]));
+        match side {
+            Side::Both => white - black,
+            Side::White => white,
+            Side::Black => -black,
+            Side::Tension | Side::Neither => 0,
+        }
     }
 
-    /// Both sides attack the square equally (and at least once).
-    pub fn tension(&self, square: Square) -> bool {
+    /// How many attackers each side has on a square under tension: both sides
+    /// attack it equally and at least once. Zero when it isn't.
+    pub fn tension(&self, square: Square) -> u8 {
         let i = usize::from(square);
-        self.white[i] > 0 && self.white[i] == self.black[i]
+        if self.white[i] == self.black[i] { self.white[i] } else { 0 }
+    }
+
+    /// Number of squares under tension.
+    pub fn tension_squares(&self) -> usize {
+        Square::ALL.iter().filter(|&&sq| self.tension(sq) > 0).count()
     }
 
     /// Total white attacks across the board.
@@ -97,42 +98,43 @@ mod tests {
 
     #[test]
     fn start_position_is_symmetric() {
-        let map = Heatmap::new(&parse_board(START).unwrap(), Side::Both);
+        let map = Heatmap::new(&parse_board(START).unwrap());
         assert_eq!(map.score(), 0);
         // Pawns on d2 and e2 cover the third rank; knights add to some squares.
-        assert_eq!(map.control(Square::F3), 3); // e2, g2, g1
-        assert_eq!(map.control(Square::F6), -3);
-        assert_eq!(map.control(Square::E4), 0);
-        assert!(!map.tension(Square::E4));
+        assert_eq!(map.control(Square::F3, Side::Both), 3); // e2, g2, g1
+        assert_eq!(map.control(Square::F6, Side::Both), -3);
+        assert_eq!(map.control(Square::E4, Side::Both), 0);
+        assert_eq!(map.tension(Square::E4), 0);
+        assert_eq!(map.tension_squares(), 0);
     }
 
     #[test]
     fn single_side_counts() {
-        let board = parse_board(START).unwrap();
-        let white = Heatmap::new(&board, Side::White);
-        let black = Heatmap::new(&board, Side::Black);
-        assert!(white.score() > 0);
-        assert_eq!(white.score(), -black.score());
-        assert_eq!(white.white_score(), black.black_score());
-        assert_eq!(white.black_score(), 0);
-        assert_eq!(white.control(Square::F6), 0);
-
-        let neither = Heatmap::new(&board, Side::Neither);
-        assert!(Square::ALL.iter().all(|&sq| neither.control(sq) == 0 && !neither.tension(sq)));
+        let board = parse_board("r7/8/8/8/8/8/8/R7").unwrap();
+        let map = Heatmap::new(&board);
+        assert_eq!(map.control(Square::A4, Side::White), 1);
+        assert_eq!(map.control(Square::A4, Side::Black), -1);
+        assert_eq!(map.control(Square::H1, Side::Black), 0);
+        assert!(Square::ALL.iter().all(|&sq| map.control(sq, Side::Neither) == 0));
     }
 
     #[test]
     fn tension_square() {
-        // White rook a1 and black rook a8 both see a4 down an open file.
-        let map = Heatmap::new(&parse_board("r7/8/8/8/8/8/8/R7").unwrap(), Side::Both);
-        assert_eq!(map.control(Square::A4), 0);
-        assert!(map.tension(Square::A4));
+        // White rook a1 and black rook a8 both see a2..a7 down an open file.
+        let map = Heatmap::new(&parse_board("r7/8/8/8/8/8/8/R7").unwrap());
+        assert_eq!(map.control(Square::A4, Side::Both), 0);
+        assert_eq!(map.tension(Square::A4), 1);
+        assert_eq!(map.tension_squares(), 6);
+
+        // Add a knight each that also hits a4: two attackers apiece.
+        let map = Heatmap::new(&parse_board("r7/8/1n6/8/8/8/1N6/R7").unwrap());
+        assert_eq!(map.tension(Square::A4), 2);
     }
 
     #[test]
     fn sliders_stop_at_blockers() {
-        let map = Heatmap::new(&parse_board("8/8/8/8/8/8/P7/R7").unwrap(), Side::Both);
-        assert_eq!(map.control(Square::A2), 1);
-        assert_eq!(map.control(Square::A3), 0);
+        let map = Heatmap::new(&parse_board("8/8/8/8/8/8/P7/R7").unwrap());
+        assert_eq!(map.control(Square::A2, Side::Both), 1);
+        assert_eq!(map.control(Square::A3, Side::Both), 0);
     }
 }

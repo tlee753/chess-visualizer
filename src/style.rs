@@ -6,7 +6,8 @@ use iced::border::{Border, Radius};
 use iced::font::Family;
 use iced::theme::Palette;
 use iced::widget::{button, container, radio};
-use iced::{Background, Color, Font, Theme, color};
+use iced::gradient::{Gradient, Linear};
+use iced::{Background, Color, Degrees, Font, Theme, color};
 
 pub const LEXEND: Font = Font {
     family: Family::Name("Lexend"),
@@ -184,6 +185,26 @@ pub fn list_item(theme: &Theme, status: button::Status, selected: bool) -> butto
     }
 }
 
+/// Tension by attackers per side; the first doubles as the combined map's tension colour.
+pub const TENSION_SHADES: [Color; 4] = [
+    Color::from_rgb8(0xff, 0xfc, 0x66),
+    Color::from_rgb8(0xf5, 0xdc, 0x2a),
+    Color::from_rgb8(0xd9, 0xb3, 0x00),
+    Color::from_rgb8(0xa6, 0x85, 0x00),
+];
+pub const WHITE_SHADES: [Color; 4] = [
+    Color::from_rgb8(0x88, 0xfa, 0x4e),
+    Color::from_rgb8(0x61, 0xd8, 0x36),
+    Color::from_rgb8(0x1d, 0xb1, 0x00),
+    Color::from_rgb8(0x01, 0x71, 0x00),
+];
+pub const BLACK_SHADES: [Color; 4] = [
+    Color::from_rgb8(0xff, 0x96, 0x8d),
+    Color::from_rgb8(0xff, 0x64, 0x4e),
+    Color::from_rgb8(0xee, 0x22, 0x0c),
+    Color::from_rgb8(0xb5, 0x17, 0x00),
+];
+
 /// How a heat map choice block is painted.
 #[derive(Debug, Clone, Copy)]
 pub enum Swatch {
@@ -193,15 +214,26 @@ pub enum Swatch {
     White,
     /// Painted black with white text.
     Black,
+    /// White's green fading into black's red, with black text.
+    Both,
+    /// Tension yellow with black text.
+    Tension,
 }
 
 impl Swatch {
     /// (fill, ink) for the painted swatches.
-    fn colors(self) -> Option<(Color, Color)> {
+    fn colors(self) -> Option<(Background, Color)> {
         match self {
             Swatch::Plain => None,
-            Swatch::White => Some((Color::WHITE, Color::BLACK)),
-            Swatch::Black => Some((Color::BLACK, Color::WHITE)),
+            Swatch::White => Some((Color::WHITE.into(), Color::BLACK)),
+            Swatch::Black => Some((Color::BLACK.into(), Color::WHITE)),
+            Swatch::Both => {
+                let fade = Linear::new(Degrees(90.0))
+                    .add_stop(0.0, WHITE_SHADES[0])
+                    .add_stop(1.0, BLACK_SHADES[0]);
+                Some((Gradient::Linear(fade).into(), Color::BLACK))
+            }
+            Swatch::Tension => Some((TENSION_SHADES[0].into(), Color::BLACK)),
         }
     }
 }
@@ -213,7 +245,7 @@ pub fn side_block(swatch: Swatch) -> impl Fn(&Theme) -> container::Style {
     move |theme| match swatch.colors() {
         None => panel(theme),
         Some((fill, ink)) => container::Style {
-            background: Some(fill.into()),
+            background: Some(fill),
             text_color: Some(ink),
             border: rounded(RADIUS, theme.palette().text),
             ..Default::default()
@@ -228,7 +260,7 @@ pub fn side_radio(swatch: Swatch) -> impl Fn(&Theme, radio::Status) -> radio::St
         match swatch.colors() {
             None => base,
             Some((fill, ink)) => radio::Style {
-                background: fill.into(),
+                background: fill,
                 dot_color: ink,
                 border_color: ink,
                 text_color: Some(ink),

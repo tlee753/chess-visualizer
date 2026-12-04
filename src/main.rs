@@ -39,7 +39,7 @@ const SIDEBAR_SPACING: f32 = 8.0;
 /// Extra room between the file, move and heat map sections.
 const SECTION_GAP: f32 = 8.0;
 const BOARD_PADDING: f32 = 10.0;
-const SIDEBAR_MIN_WIDTH: f32 = 420.0;
+const SIDEBAR_MIN_WIDTH: f32 = 520.0;
 const MIN_BOARD_SIZE: f32 = 160.0;
 
 fn main() -> iced::Result {
@@ -275,7 +275,7 @@ impl App {
 
     fn view(&self) -> Element<'_, Message> {
         let board = self.board();
-        let heatmap = Heatmap::new(&board, self.side);
+        let heatmap = Heatmap::new(&board);
 
         // The board takes the full height first; the sidebar gets what's left,
         // but never less than its minimum width.
@@ -287,7 +287,7 @@ impl App {
             let sidebar_width = size.width - side - 2.0 * BOARD_PADDING;
             row![
                 self.sidebar(&heatmap, sidebar_width),
-                container(board_view(&board, &heatmap, square)).padding(BOARD_PADDING),
+                container(board_view(&board, &heatmap, self.side, square)).padding(BOARD_PADDING),
             ]
             .into()
         });
@@ -420,13 +420,13 @@ impl App {
         ]
         .spacing(gap);
 
-        // Each heat map choice sits above its score, a quarter of the row each.
-        let total_score = match heatmap.score() {
+        // Each heat map choice sits above its score, a fifth of the row each.
+        let net_score = match heatmap.score() {
             n if n > 0 => format!("+{n}"),
             n => n.to_string(),
         };
-        // Each choice is a bordered block, clickable anywhere; the White and
-        // Black blocks are painted in their side's colour.
+        // Each choice is a bordered block, clickable anywhere, painted to
+        // match the squares it shows (None keeps the plain panel).
         let group = |label: &'static str, side: Side, score: String, swatch: style::Swatch| {
             let block = container(
                 column![
@@ -463,10 +463,16 @@ impl App {
             group(
                 "Both",
                 Side::Both,
-                format!("Total: {total_score}"),
-                style::Swatch::Plain
+                format!("Net: {net_score}"),
+                style::Swatch::Both
             ),
-            // Blank score line keeps the four blocks the same height.
+            group(
+                "Tension",
+                Side::Tension,
+                format!("Squares: {}", heatmap.tension_squares()),
+                style::Swatch::Tension
+            ),
+            // Blank score line keeps the blocks the same height.
             group("None", Side::Neither, " ".into(), style::Swatch::Plain),
             group(
                 "Black",
@@ -489,7 +495,13 @@ impl App {
             sides,
         ]
         .spacing(12)
-        .padding([4.0, SIDEBAR_PADDING])
+        // Top padding matches the board's, so the game list lines up with it.
+        .padding(iced::Padding {
+            top: BOARD_PADDING,
+            right: SIDEBAR_PADDING,
+            bottom: 4.0,
+            left: SIDEBAR_PADDING,
+        })
         .width(Fill)
         .into()
     }
@@ -508,6 +520,7 @@ fn shortcut(key: Key) -> Option<Message> {
             "w" => Some(Message::SideSelected(Side::White)),
             "b" => Some(Message::SideSelected(Side::Black)),
             "t" => Some(Message::SideSelected(Side::Both)),
+            "e" => Some(Message::SideSelected(Side::Tension)),
             "o" => Some(Message::OpenFile),
             "f" => Some(Message::ToggleFullscreen),
             "d" => Some(Message::ToggleDarkMode),
@@ -518,11 +531,11 @@ fn shortcut(key: Key) -> Option<Message> {
     }
 }
 
-fn board_view<'a>(board: &Board, heatmap: &Heatmap, size: f32) -> Element<'a, Message> {
+fn board_view<'a>(board: &Board, heatmap: &Heatmap, side: Side, size: f32) -> Element<'a, Message> {
     let ranks = (0..8).rev().map(|rank| {
         let squares = (0..8).map(|file| {
             let square = Square::from_coords(File::new(file), Rank::new(rank));
-            let color = heat_color(heatmap, square).unwrap_or(if square.is_light() { LIGHT_SQUARE } else { DARK_SQUARE });
+            let color = heat_color(heatmap, side, square).unwrap_or(if square.is_light() { LIGHT_SQUARE } else { DARK_SQUARE });
 
             let piece = board.piece_at(square).map(|piece| {
                 svg(PIECES[piece_index(piece.color, piece.role)].clone())
@@ -548,28 +561,16 @@ fn board_view<'a>(board: &Board, heatmap: &Heatmap, size: f32) -> Element<'a, Me
 
 const LIGHT_SQUARE: Color = Color::from_rgb8(0xf8, 0xf8, 0xff);
 const DARK_SQUARE: Color = Color::from_rgb8(0xbb, 0xbb, 0xbb);
-const TENSION: Color = Color::from_rgb8(0xff, 0xfc, 0x66);
-const WHITE_SHADES: [Color; 4] = [
-    Color::from_rgb8(0x88, 0xfa, 0x4e),
-    Color::from_rgb8(0x61, 0xd8, 0x36),
-    Color::from_rgb8(0x1d, 0xb1, 0x00),
-    Color::from_rgb8(0x01, 0x71, 0x00),
-];
-const BLACK_SHADES: [Color; 4] = [
-    Color::from_rgb8(0xff, 0x96, 0x8d),
-    Color::from_rgb8(0xff, 0x64, 0x4e),
-    Color::from_rgb8(0xee, 0x22, 0x0c),
-    Color::from_rgb8(0xb5, 0x17, 0x00),
-];
-
-fn heat_color(map: &Heatmap, square: Square) -> Option<Color> {
-    let control = map.control(square);
+fn heat_color(map: &Heatmap, side: Side, square: Square) -> Option<Color> {
     let shade = |n: i32| (n.unsigned_abs() as usize).min(4) - 1;
-    match control {
-        0 if map.tension(square) => Some(TENSION),
-        0 => None,
-        n if n > 0 => Some(WHITE_SHADES[shade(n)]),
-        n => Some(BLACK_SHADES[shade(n)]),
+    let tension = i32::from(map.tension(square));
+    match (side, map.control(square, side)) {
+        (Side::Tension, _) if tension > 0 => Some(style::TENSION_SHADES[shade(tension)]),
+        (Side::Tension | Side::Neither, _) => None,
+        (Side::Both, 0) if tension > 0 => Some(style::TENSION_SHADES[0]),
+        (_, 0) => None,
+        (_, n) if n > 0 => Some(style::WHITE_SHADES[shade(n)]),
+        (_, n) => Some(style::BLACK_SHADES[shade(n)]),
     }
 }
 
@@ -638,7 +639,7 @@ fn modal<'a>(dialog: Dialog) -> Element<'a, Message> {
 
 const ABOUT: &str = "Chess Visualizer was designed and created by tlee753. It is licensed under the MIT open source license for use, modification, and reproduction. Piece artwork by Colin M.L. Burnett (CC BY-SA 3.0).\n\nThank you for using Chess Visualizer!";
 
-const INSTRUCTIONS: &str = "Choose a PGN game with \"Open File\", or a folder of games with \"Open Folder\", then pick games from the list. Until then the board shows the starting position.\n\nGreen squares are controlled by white: the stronger the green, the stronger the control. Red squares are controlled by black. Yellow squares are under tension: white and black control them equally. Grey or white squares are not controlled by either side.\n\nThe scores count every square each side attacks; the total is white minus black.\n\nUse J/K or the arrow keys to step through a game, R to restart, and W, B, T or N to show white, black, both or no heat map.";
+const INSTRUCTIONS: &str = "Choose a PGN game with \"Open File\", or a folder of games with \"Open Folder\", then pick games from the list. Until then the board shows the starting position.\n\nGreen squares are controlled by white: the stronger the green, the stronger the control. Red squares are controlled by black. Yellow squares are under tension: white and black control them equally. The Tension view shows only those squares, darker the more pieces each side has on them. Grey or white squares are not controlled by either side.\n\nThe scores count every square each side attacks; net is white minus black. Tension counts the squares under tension.\n\nUse J/K or the arrow keys to step through a game, R to restart, and W, B, T, E or N to show white, black, both, tension or no heat map.";
 
 const SHORTCUTS: &str = "J / → / ↑: Next move
 K / ← / ↓: Previous move
@@ -647,6 +648,7 @@ N: No heat map
 W: White heat map
 B: Black heat map
 T: Combined heat map
+E: Tension heat map
 O: Open file
 F: Toggle full screen
 D: Toggle dark mode
