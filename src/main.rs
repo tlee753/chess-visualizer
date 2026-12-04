@@ -1,5 +1,6 @@
 mod analysis;
 mod pgn;
+mod style;
 
 use std::path::PathBuf;
 use std::sync::LazyLock;
@@ -26,6 +27,8 @@ fn main() -> iced::Result {
         .theme(App::theme)
         .subscription(App::subscription)
         .window_size(Size::new(1200.0, 720.0))
+        .font(style::LEXEND_BYTES)
+        .default_font(style::LEXEND)
         .run()
 }
 
@@ -92,7 +95,7 @@ impl App {
     }
 
     fn theme(&self) -> Theme {
-        if self.dark_mode { Theme::Dark } else { Theme::Light }
+        if self.dark_mode { style::DARK.clone() } else { style::LIGHT.clone() }
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
@@ -216,7 +219,7 @@ impl App {
             .map(|board| Heatmap::new(board, self.side));
 
         let board = responsive(move |size| {
-            let square = (size.width.min(size.height) / 8.0).floor();
+            let square = ((size.width.min(size.height) - 9.0 * style::SQUARE_GAP) / 8.0).floor();
             board_view(self.board.as_ref(), heatmap.as_ref(), square)
         });
 
@@ -225,7 +228,7 @@ impl App {
             self.sidebar(),
         ];
 
-        let page = column![self.toolbar(), content];
+        let page = container(column![self.toolbar(), content].spacing(6)).padding(8);
 
         match self.dialog {
             None => page.into(),
@@ -235,7 +238,10 @@ impl App {
 
     fn toolbar(&self) -> Element<'_, Message> {
         let item = |label: &'static str, message: Message| {
-            button(text(label).size(13)).style(button::text).on_press(message)
+            button(text(label).size(13))
+                .padding([6, 10])
+                .style(style::link_button)
+                .on_press(message)
         };
         container(
             row![
@@ -256,15 +262,18 @@ impl App {
             ]
             .spacing(2),
         )
-        .padding([2, 6])
+        .padding(4)
         .width(Fill)
-        .style(container::bordered_box)
+        .style(style::toolbar)
         .into()
     }
 
     fn sidebar(&self) -> Element<'_, Message> {
         let action = |label: &'static str, message: Message| {
-            button(text(label).size(13)).padding([8, 12]).on_press(message)
+            button(text(label).size(13))
+                .padding([8, 14])
+                .style(style::primary_button)
+                .on_press(message)
         };
 
         let score = self
@@ -287,10 +296,10 @@ impl App {
 
         let footer = row![
             button(text("GitHub").size(13))
-                .style(button::text)
+                .style(style::link_button)
                 .on_press(Message::OpenUrl(GITHUB_URL)),
             button(text("tlee753.com").size(13))
-                .style(button::text)
+                .style(style::link_button)
                 .on_press(Message::OpenUrl(WEBSITE_URL)),
         ];
 
@@ -298,6 +307,8 @@ impl App {
             action("Open File", Message::OpenFile),
             text_input("Enter game file here", &self.game_path)
                 .on_input(Message::GamePathChanged)
+                .padding(8)
+                .style(style::input)
                 .on_submit(Message::ImportGame),
             row![
                 action("Import Game", Message::ImportGame),
@@ -307,11 +318,13 @@ impl App {
             ]
             .spacing(8)
             .wrap(),
-            row![text(&self.status).size(13)].push(progress.map(|p| {
+            row![text(&self.status).size(13).style(style::muted)].push(progress.map(|p| {
                 row![space::horizontal(), p].width(Fill)
             })),
             text_input("Enter position here", &self.position)
                 .on_input(Message::PositionChanged)
+                .padding(8)
+                .style(style::input)
                 .on_submit(Message::ShowHeatmap),
             self.error
                 .as_ref()
@@ -326,15 +339,15 @@ impl App {
             .wrap(),
             sides,
             text(format!("Score: {score}")),
-            container(scrollable(text(&self.notepad).size(13).font(iced::Font::MONOSPACE)).width(Fill))
-                .padding(8)
+            container(scrollable(text(&self.notepad).size(13)).width(Fill))
+                .padding(12)
                 .width(Fill)
                 .height(Fill)
-                .style(container::bordered_box),
+                .style(style::panel),
             footer,
         ]
-        .spacing(10)
-        .padding(10)
+        .spacing(12)
+        .padding([4, 10])
         .width(Length::FillPortion(1))
         .max_width(560)
         .into()
@@ -385,17 +398,16 @@ fn board_view<'a>(
             container(piece)
                 .width(size)
                 .height(size)
-                .style(move |_: &Theme| container::background(color))
+                .style(style::square(color))
                 .into()
         });
-        row(squares).into()
+        row(squares).spacing(style::SQUARE_GAP).into()
     });
 
     center(
-        container(column(ranks)).style(|_: &Theme| container::Style {
-            border: iced::Border::default().width(1).color(Color::from_rgb8(0x55, 0x55, 0x55)),
-            ..Default::default()
-        }),
+        container(column(ranks).spacing(style::SQUARE_GAP))
+            .padding(style::SQUARE_GAP)
+            .style(style::board_frame),
     )
     .into()
 }
@@ -456,19 +468,20 @@ fn modal<'a>(dialog: Dialog) -> Element<'a, Message> {
         column![
             text(title).size(20),
             text(body),
-            button("Close").padding([8, 16]).on_press(Message::CloseDialog),
+            button("Close")
+                .padding([8, 18])
+                .style(style::primary_button)
+                .on_press(Message::CloseDialog),
         ]
         .spacing(16)
         .align_x(Center),
     )
     .padding(24)
     .max_width(520)
-    .style(container::rounded_box);
+    .style(style::card);
 
     opaque(
-        mouse_area(center(opaque(card)).style(|_: &Theme| {
-            container::background(Color { a: 0.6, ..Color::BLACK })
-        }))
+        mouse_area(center(opaque(card)).style(style::backdrop))
         .on_press(Message::CloseDialog),
     )
 }

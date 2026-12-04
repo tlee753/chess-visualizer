@@ -20,6 +20,8 @@ I really hope that far more mainstream chess programs will implement the ideas I
     - `analysis.rs` : square-control heatmap
     - `pgn.rs` : PGN reader (main line of the first game)
     - `main.rs` : UI
+    - `style.rs` : light/dark themes matching tlee753.com
+- `assets/fonts` : Lexend (OFL 1.1)
 - `assets/pieces/svg` : piece artwork (cburnett set, CC BY-SA 3.0)
 - `assets/example-games` : example `.pgn` games
 - `release` : jar files from the original Java/JavaFX version (see the `master` branch history)
