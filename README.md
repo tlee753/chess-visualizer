@@ -35,11 +35,30 @@ I really hope that far more mainstream chess programs will implement the ideas I
 
 The original Java/JavaFX version lives on the `java` branch.
 
-### Windows Cross Compilation
+### Release Binaries
+Each build produces a single self-contained executable to upload to a GitHub release. Bump `version` in `Cargo.toml` first; the About dialog reads it.
+
+#### Windows (cross-compiled from macOS)
 Needs the Windows target and the MinGW-w64 toolchain (`rustup target add x86_64-pc-windows-gnu`, `brew install mingw-w64`):
 ```bash
 cargo build --target x86_64-pc-windows-gnu --release
 ```
+Upload `target/x86_64-pc-windows-gnu/release/chess-visualizer.exe`.
+
+#### macOS (Apple Silicon, built on a Mac)
+```bash
+cargo build --release
+cd target/release && zip chess-visualizer-macos-arm64.zip chess-visualizer
+```
+Upload `target/release/chess-visualizer-macos-arm64.zip`; zipping keeps the executable bit. The binary isn't signed, so macOS blocks it on first launch: right-click it and choose **Open**, or allow it under System Settings → Privacy & Security.
+
+#### Linux (x86_64, built on Linux)
+Needs a C toolchain and the Wayland/keyboard headers (Debian/Ubuntu: `sudo apt install build-essential pkg-config libwayland-dev libxkbcommon-dev`):
+```bash
+cargo build --release
+tar -czf chess-visualizer-linux-x86_64.tar.gz -C target/release chess-visualizer
+```
+Upload `chess-visualizer-linux-x86_64.tar.gz`. It runs on Wayland; the file dialogs use the desktop's portal (`xdg-desktop-portal`, standard on GNOME and KDE). Building on an older distro makes the binary run on more systems.
 
 ### Credits
 - Piece artwork by Colin M.L. Burnett ("cburnett"), [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), via [lichess](https://github.com/lichess-org/lila)
