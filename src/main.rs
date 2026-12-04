@@ -5,7 +5,7 @@ mod pgn;
 mod screenshot;
 mod style;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use iced::keyboard::{self, Key, key::Named};
@@ -13,7 +13,8 @@ use iced::widget::{
     button, center, column, container, mouse_area, opaque, radio, responsive, row, scrollable,
     space, stack, svg, text,
 };
-use iced::widget::selector;
+use iced::widget::scrollable::RelativeOffset;
+use iced::widget::{operation, selector};
 use iced::window;
 use iced::{Center, Color, Element, Fill, Rectangle, Size, Subscription, Task, Theme};
 use shakmaty::{Board, Color as PieceColor, File, Rank, Role, Square};
@@ -25,6 +26,7 @@ const GITHUB_URL: &str = "https://github.com/tlee753/chess-visualizer";
 const WEBSITE_URL: &str = "http://tlee753.com/";
 
 const BOARD_ID: &str = "board";
+const GAME_LIST_ID: &str = "game-list";
 const BOARD_PADDING: f32 = 10.0;
 const SIDEBAR_MIN_WIDTH: f32 = 420.0;
 const MIN_BOARD_SIZE: f32 = 160.0;
@@ -50,6 +52,8 @@ enum Dialog {
 #[derive(Debug, Clone)]
 enum Message {
     OpenFile,
+    OpenFolder,
+    SelectGame(PathBuf),
     RestartGame,
     PreviousMove,
     NextMove,
@@ -64,13 +68,14 @@ enum Message {
 }
 
 struct App {
-    /// File stem of the imported game, used to name screenshots.
-    game_name: Option<String>,
+    /// The open game's file.
+    game_path: Option<PathBuf>,
     game: Option<Game>,
+    /// The folder being browsed and the `.pgn` files in it.
+    folder: Option<PathBuf>,
+    games: Vec<PathBuf>,
     status: String,
     side: Side,
-    /// The imported PGN text.
-    notepad: String,
     dark_mode: bool,
     fullscreen: bool,
     dialog: Option<Dialog>,
@@ -79,11 +84,12 @@ struct App {
 impl App {
     fn new() -> Self {
         Self {
-            game_name: None,
+            game_path: None,
             game: None,
+            folder: None,
+            games: Vec::new(),
             status: "No game imported".into(),
             side: Side::Both,
-            notepad: String::new(),
             dark_mode: true,
             fullscreen: false,
             dialog: None,
@@ -97,14 +103,25 @@ impl App {
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::OpenFile => {
-                if let Some(path) = rfd::FileDialog::new()
+                if let Some(path) = self
+                    .dialog_start()
                     .set_title("Open PGN File")
                     .add_filter("PGN", &["pgn"])
                     .pick_file()
                 {
                     self.import_game(&path);
+                    return self.scroll_to_game();
                 }
             }
+            Message::OpenFolder => {
+                if let Some(folder) = self.dialog_start().set_title("Open Folder").pick_folder() {
+                    self.open_folder(&folder);
+                    let name = folder.file_name().unwrap_or_default().to_string_lossy();
+                    self.status = format!("Opened {name}: {} games", self.games.len());
+                    return operation::snap_to(GAME_LIST_ID, RelativeOffset::START);
+                }
+            }
+            Message::SelectGame(path) => self.import_game(&path),
             Message::RestartGame => self.step_game(Game::restart),
             Message::PreviousMove => self.step_game(Game::back),
             Message::NextMove => self.step_game(Game::forward),
@@ -151,18 +168,57 @@ impl App {
         Task::none()
     }
 
+    /// Scrolls the game list so the open game is in view.
+    fn scroll_to_game(&self) -> Task<Message> {
+        let Some(index) = self.games.iter().position(|p| Some(p) == self.game_path.as_ref()) else {
+            return Task::none();
+        };
+        let y = index as f32 / (self.games.len().max(2) - 1) as f32;
+        operation::snap_to(GAME_LIST_ID, RelativeOffset { x: None, y: Some(y) })
+    }
+
+    /// A file dialog that starts in the folder being browsed.
+    fn dialog_start(&self) -> rfd::FileDialog {
+        let dialog = rfd::FileDialog::new();
+        match &self.folder {
+            Some(folder) => dialog.set_directory(folder),
+            None => dialog,
+        }
+    }
+
+    /// Lists the `.pgn` files in `folder`, sorted by name.
+    fn open_folder(&mut self, folder: &Path) {
+        let mut games: Vec<PathBuf> = std::fs::read_dir(folder)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.is_file()
+                    && path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("pgn"))
+            })
+            .collect();
+        games.sort_by_key(|path| path.file_name().map(|n| n.to_string_lossy().to_lowercase()));
+        self.games = games;
+        self.folder = Some(folder.to_path_buf());
+    }
+
     fn import_game(&mut self, path: &Path) {
         let result = std::fs::read_to_string(path)
             .map_err(|e| e.to_string())
-            .and_then(|text| Game::parse(&text).map(|game| (text, game)));
+            .and_then(|text| Game::parse(&text));
 
         match result {
-            Ok((text, game)) => {
+            Ok(game) => {
                 let file_name = path.file_name().unwrap_or_default().to_string_lossy();
                 self.status = format!("Imported {file_name}");
-                self.game_name = path.file_stem().map(|s| s.to_string_lossy().into_owned());
-                self.notepad = text;
+                self.game_path = Some(path.to_path_buf());
                 self.game = Some(game);
+                if let Some(folder) = path.parent()
+                    && self.folder.as_deref() != Some(folder)
+                {
+                    self.open_folder(folder);
+                }
             }
             Err(e) => {
                 let file_name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -174,7 +230,11 @@ impl App {
     /// `<game>-ply-<n>` while showing a position from the imported game.
     fn screenshot_name(&self) -> Option<String> {
         let game = self.game.as_ref()?;
-        let name = self.game_name.as_deref().unwrap_or("game");
+        let name = self
+            .game_path
+            .as_deref()
+            .and_then(Path::file_stem)
+            .map_or("game".into(), |stem| stem.to_string_lossy());
         Some(format!("{name}-ply-{}", game.progress().0))
     }
 
@@ -214,8 +274,8 @@ impl App {
                 .max(MIN_BOARD_SIZE);
             let square = ((side - 9.0 * style::SQUARE_GAP) / 8.0).floor();
             row![
-                container(board_view(&board, &heatmap, square)).padding(BOARD_PADDING),
                 self.sidebar(&heatmap),
+                container(board_view(&board, &heatmap, square)).padding(BOARD_PADDING),
             ]
             .into()
         });
@@ -238,6 +298,7 @@ impl App {
         container(
             row![
                 item("Open File", Message::OpenFile),
+                item("Open Folder", Message::OpenFolder),
                 item(
                     if self.fullscreen { "Exit Full Screen" } else { "Full Screen" },
                     Message::ToggleFullscreen
@@ -257,6 +318,42 @@ impl App {
         .width(Fill)
         .style(style::toolbar)
         .into()
+    }
+
+    /// The `.pgn` files in the current folder; fills the sidebar's spare height.
+    fn game_list(&self) -> Element<'_, Message> {
+        let heading = self.folder.as_deref().map_or_else(
+            || "Games".to_string(),
+            |folder| folder.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+        );
+
+        let body: Element<'_, Message> = if self.games.is_empty() {
+            let hint = if self.folder.is_some() {
+                "No .pgn files in this folder"
+            } else {
+                "Open a game or folder to list its games"
+            };
+            text(hint).size(13).style(style::muted).into()
+        } else {
+            let items = self.games.iter().map(|path| {
+                let name = path.file_stem().unwrap_or_default().to_string_lossy();
+                let selected = self.game_path.as_ref() == Some(path);
+                button(text(name.into_owned()).size(13))
+                    .width(Fill)
+                    .padding([6, 10])
+                    .style(move |theme, status| style::list_item(theme, status, selected))
+                    .on_press(Message::SelectGame(path.clone()))
+                    .into()
+            });
+            scrollable(column(items).spacing(2)).id(GAME_LIST_ID).height(Fill).into()
+        };
+
+        container(column![text(heading).size(13).style(style::muted), body].spacing(8))
+            .padding(10)
+            .width(Fill)
+            .height(Fill)
+            .style(style::panel)
+            .into()
     }
 
     fn sidebar(&self, heatmap: &Heatmap) -> Element<'_, Message> {
@@ -298,18 +395,12 @@ impl App {
                 .on_press(Message::OpenUrl(WEBSITE_URL)),
         ];
 
-        // Sized to its text; only scrolls once that no longer fits the window.
-        let notepad = (!self.notepad.is_empty()).then(|| {
-            container(scrollable(text(&self.notepad).size(13)).width(Fill))
-                .padding(12)
-                .width(Fill)
-                .style(style::panel)
-        });
-
         column![
+            self.game_list(),
             text(&self.status).size(13).style(style::muted),
             row![
                 action("Open File", Message::OpenFile),
+                action("Open Folder", Message::OpenFolder),
                 action("Restart Game", Message::RestartGame),
                 action("Screenshot", Message::Screenshot),
             ]
@@ -324,8 +415,6 @@ impl App {
             sides,
             scores,
         ]
-        .push(notepad)
-        .push(space::vertical())
         .push(footer)
         .spacing(12)
         .padding([4, 10])
@@ -461,7 +550,7 @@ fn modal<'a>(dialog: Dialog) -> Element<'a, Message> {
 
 const ABOUT: &str = "Chess Visualizer was designed and created by tlee753. It is licensed under the MIT open source license for use, modification, and reproduction. Piece artwork by Colin M.L. Burnett (CC BY-SA 3.0).\n\nThank you for using Chess Visualizer!";
 
-const INSTRUCTIONS: &str = "Choose a PGN game file with \"Open File\". Until then the board shows the starting position.\n\nGreen squares are controlled by white: the stronger the green, the stronger the control. Red squares are controlled by black. Yellow squares are under tension: white and black control them equally. Grey or white squares are not controlled by either side.\n\nThe scores count every square each side attacks; the total is white minus black.\n\nUse J/K or the arrow keys to step through a game, R to restart, and W, B, T or N to show white, black, both or no heat map.";
+const INSTRUCTIONS: &str = "Choose a PGN game with \"Open File\", or a folder of games with \"Open Folder\", then pick games from the list. Until then the board shows the starting position.\n\nGreen squares are controlled by white: the stronger the green, the stronger the control. Red squares are controlled by black. Yellow squares are under tension: white and black control them equally. Grey or white squares are not controlled by either side.\n\nThe scores count every square each side attacks; the total is white minus black.\n\nUse J/K or the arrow keys to step through a game, R to restart, and W, B, T or N to show white, black, both or no heat map.";
 
 const SHORTCUTS: &str = "J / → / ↑: Next move
 K / ← / ↓: Previous move

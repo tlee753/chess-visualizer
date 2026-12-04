@@ -175,6 +175,20 @@ pub fn link_button(theme: &Theme, status: button::Status) -> button::Style {
     }
 }
 
+/// A row in the game list; the open game is tinted with the brand colour.
+pub fn list_item(theme: &Theme, status: button::Status, selected: bool) -> button::Style {
+    let base = link_button(theme, status);
+    if !selected {
+        return base;
+    }
+    let primary = theme.palette().primary;
+    button::Style {
+        background: Some(Color { a: 0.2, ..primary }.into()),
+        text_color: theme.extended_palette().background.base.text,
+        ..base
+    }
+}
+
 pub fn muted(theme: &Theme) -> iced::widget::text::Style {
     iced::widget::text::Style {
         color: Some(tokens(theme).muted),

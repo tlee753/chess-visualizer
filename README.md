@@ -7,7 +7,7 @@ Open source chess program devised to create a psuedo heat map of a chess board w
 1. Install Rust: [rustup.rs](https://rustup.rs)
 2. `cargo run --release`
 
-Open a `.pgn` file (examples live in `example-games`) and step through it to see the heatmap change move by move. **Screenshot** (or `S`) saves just the board as a PNG next to the executable. `cargo test` runs the analysis and PGN tests.
+Open a `.pgn` file or a folder of them (examples live in `example-games`); the other games in that folder are listed in the sidebar. Step through a game to see the heatmap change move by move. **Screenshot** (or `S`) saves just the board as a PNG next to the executable. `cargo test` runs the analysis and PGN tests.
 
 ### Demo
 Fischer's "Game of the Century" (Byrne vs. Fischer, 1956), middlegame and final position:
