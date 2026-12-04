@@ -1,9 +1,7 @@
-# Intelij
+# Rust
+/target
+
+# Editors
 .idea/
-chess-attack.iml
-
-# Bash
-*.sh
-
-# Java
-*.class
+.vscode/
+.DS_Store

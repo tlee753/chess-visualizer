@@ -4,9 +4,10 @@ Open source chess program devised to create a psuedo heat map of a chess board w
 [More Info](http://tlee753.com/chess-visualizer/)
 
 ### Quickstart
-1. Install java if you haven't already: [Oracle JDK/JRE](https://java.com/en/)
-2. Download the lastest `jar` file from **Releases**
-3. Double click on the `jar` file to run
+1. Install Rust: [rustup.rs](https://rustup.rs)
+2. `cargo run --release`
+
+Open a `.pgn` file (examples live in `assets/example-games`) or paste a FEN position, then display the heatmap. `cargo test` runs the analysis and PGN tests.
 
 ### Screenshot
 ![Demo](/assets/screenshots/frontend-1.9.png)
@@ -14,15 +15,14 @@ Open source chess program devised to create a psuedo heat map of a chess board w
 ### Long Term Vision
 I really hope that far more mainstream chess programs will implement the ideas I have presented on this project within their chess platforms. This is really just a feature I was keen to explore and happened to have the programming know how to try it out. Long term it will be hard to maintain as an individual and therefore I hope the merits of teaching chess visually will be realized.
 
-### Installation Notes
-- You must use the [Oracle JDK/JRE](https://java.com/en/) to develop/run
-    - **That means no `sudo apt install openjdk` debian-based Linux users**
-    - currently the focus is on the JDK 8, but 10/11 will someday be the only supported platform
-
 ### Repository Layout
-- `src` : the in development source code
-- `release` : jar files containing the program releases in the format `Chess-<PROGAM VERSION>-<JAVA RELEASE>.jar`
-- `assets` : various assets used to design/develop/test the program (includes some example .pgn games)
+- `src` : the Rust/[iced](https://iced.rs) application
+    - `analysis.rs` : square-control heatmap
+    - `pgn.rs` : PGN reader (main line of the first game)
+    - `main.rs` : UI
+- `assets/pieces/svg` : piece artwork (cburnett set, CC BY-SA 3.0)
+- `assets/example-games` : example `.pgn` games
+- `release` : jar files from the original Java/JavaFX version (see the `master` branch history)
 
 ### Design Layout
 ![Design](/assets/chess-app-design-1.jpg)
