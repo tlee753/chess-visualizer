@@ -544,6 +544,7 @@ impl App {
             space().height(SECTION_GAP),
             players,
             sides,
+            self.color_key(),
         ]
         .spacing(12)
         // Top padding matches the board's, so the game list lines up with it.
@@ -555,6 +556,28 @@ impl App {
         })
         .width(Fill)
         .into()
+    }
+}
+
+impl App {
+    /// Control from +4 (white) to -4 (black), in the current heat colours.
+    /// Zero shows the tension colour: both sides attack it equally.
+    fn color_key(&self) -> Element<'_, Message> {
+        let colors = self.heat_colors();
+        let squares = (-4..=4).rev().map(|n: i32| {
+            let fill = match n {
+                0 => colors.tension[0],
+                n if n > 0 => colors.white[n as usize - 1],
+                n => colors.black[n.unsigned_abs() as usize - 1],
+            };
+            let label = if n > 0 { format!("+{n}") } else { n.to_string() };
+            container(text(label).size(13).color(style::ink_on(fill)))
+                .center(Fill)
+                .height(KEY_SQUARE_HEIGHT)
+                .style(style::square(fill))
+                .into()
+        });
+        row(squares).spacing(4).into()
     }
 }
 
@@ -640,6 +663,7 @@ fn piece_index(color: PieceColor, role: Role) -> usize {
 }
 
 /// Indexed by `piece_index`: white pawn..king, then black pawn..king.
+const KEY_SQUARE_HEIGHT: f32 = 32.0;
 /// Score under each heat map choice.
 const SCORE_SIZE: f32 = 22.0;
 /// Height of the move buttons, and width of the square jump buttons.

@@ -143,6 +143,12 @@ pub fn square(color: Color) -> impl Fn(&Theme) -> container::Style {
     }
 }
 
+/// Black or white, whichever reads better on `fill`.
+pub fn ink_on(fill: Color) -> Color {
+    let luma = 0.2126 * fill.r + 0.7152 * fill.g + 0.0722 * fill.b;
+    if luma > 0.45 { Color::BLACK } else { Color::WHITE }
+}
+
 /// Filled brand-coloured button.
 pub fn primary_button(theme: &Theme, status: button::Status) -> button::Style {
     button::Style {
