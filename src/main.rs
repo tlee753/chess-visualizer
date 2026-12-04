@@ -70,6 +70,7 @@ enum Message {
     NextMove,
     SideSelected(Side),
     ToggleDarkMode,
+    ToggleColorblind,
     ToggleFullscreen,
     ShowDialog(Dialog),
     CloseDialog,
@@ -88,6 +89,8 @@ struct App {
     status: String,
     side: Side,
     dark_mode: bool,
+    /// Cyan/pink heat map instead of green/red.
+    colorblind: bool,
     fullscreen: bool,
     dialog: Option<Dialog>,
 }
@@ -102,9 +105,14 @@ impl App {
             status: "No game imported".into(),
             side: Side::Both,
             dark_mode: true,
+            colorblind: false,
             fullscreen: false,
             dialog: None,
         }
+    }
+
+    fn heat_colors(&self) -> &'static style::HeatColors {
+        if self.colorblind { &style::NEON } else { &style::CLASSIC }
     }
 
     fn theme(&self) -> Theme {
@@ -138,6 +146,7 @@ impl App {
             Message::NextMove => self.step_game(Game::forward),
             Message::SideSelected(side) => self.side = side,
             Message::ToggleDarkMode => self.dark_mode = !self.dark_mode,
+            Message::ToggleColorblind => self.colorblind = !self.colorblind,
             Message::ToggleFullscreen => {
                 self.fullscreen = !self.fullscreen;
                 let mode = if self.fullscreen {
@@ -287,12 +296,20 @@ impl App {
             let sidebar_width = size.width - side - 2.0 * BOARD_PADDING;
             row![
                 self.sidebar(&heatmap, sidebar_width),
-                container(board_view(&board, &heatmap, self.side, square)).padding(BOARD_PADDING),
+                container(board_view(&board, &heatmap, self.side, self.heat_colors(), square)).padding(BOARD_PADDING),
             ]
             .into()
         });
 
-        let page = container(column![self.toolbar(), content].spacing(6)).padding(8);
+        // Inset the toolbar like the sidebar and board, so the window margin,
+        // the gap under the toolbar and the content edges all match.
+        let toolbar = container(self.toolbar()).padding(iced::Padding {
+            top: BOARD_PADDING,
+            right: BOARD_PADDING,
+            bottom: 0.0,
+            left: SIDEBAR_PADDING,
+        });
+        let page = container(column![toolbar, content].spacing(8)).padding(8);
 
         match self.dialog {
             None => page.into(),
@@ -318,6 +335,10 @@ impl App {
                 item(
                     if self.dark_mode { "Light Mode" } else { "Dark Mode" },
                     Message::ToggleDarkMode
+                ),
+                item(
+                    if self.colorblind { "Standard Colors" } else { "Colorblind Mode" },
+                    Message::ToggleColorblind
                 ),
                 space::horizontal(),
                 item("Instructions", Message::ShowDialog(Dialog::Instructions)),
@@ -464,13 +485,13 @@ impl App {
                 "Both",
                 Side::Both,
                 format!("Net: {net_score}"),
-                style::Swatch::Both
+                style::Swatch::Both(self.heat_colors())
             ),
             group(
                 "Tension",
                 Side::Tension,
                 format!("Squares: {}", heatmap.tension_squares()),
-                style::Swatch::Tension
+                style::Swatch::Tension(self.heat_colors())
             ),
             // Blank score line keeps the blocks the same height.
             group("None", Side::Neither, " ".into(), style::Swatch::Plain),
@@ -524,6 +545,7 @@ fn shortcut(key: Key) -> Option<Message> {
             "o" => Some(Message::OpenFile),
             "f" => Some(Message::ToggleFullscreen),
             "d" => Some(Message::ToggleDarkMode),
+            "v" => Some(Message::ToggleColorblind),
             "s" => Some(Message::Screenshot),
             _ => None,
         },
@@ -531,11 +553,17 @@ fn shortcut(key: Key) -> Option<Message> {
     }
 }
 
-fn board_view<'a>(board: &Board, heatmap: &Heatmap, side: Side, size: f32) -> Element<'a, Message> {
+fn board_view<'a>(
+    board: &Board,
+    heatmap: &Heatmap,
+    side: Side,
+    colors: &style::HeatColors,
+    size: f32,
+) -> Element<'a, Message> {
     let ranks = (0..8).rev().map(|rank| {
         let squares = (0..8).map(|file| {
             let square = Square::from_coords(File::new(file), Rank::new(rank));
-            let color = heat_color(heatmap, side, square).unwrap_or(if square.is_light() { LIGHT_SQUARE } else { DARK_SQUARE });
+            let color = heat_color(heatmap, side, colors, square).unwrap_or(if square.is_light() { LIGHT_SQUARE } else { DARK_SQUARE });
 
             let piece = board.piece_at(square).map(|piece| {
                 svg(PIECES[piece_index(piece.color, piece.role)].clone())
@@ -561,16 +589,16 @@ fn board_view<'a>(board: &Board, heatmap: &Heatmap, side: Side, size: f32) -> El
 
 const LIGHT_SQUARE: Color = Color::from_rgb8(0xf8, 0xf8, 0xff);
 const DARK_SQUARE: Color = Color::from_rgb8(0xbb, 0xbb, 0xbb);
-fn heat_color(map: &Heatmap, side: Side, square: Square) -> Option<Color> {
+fn heat_color(map: &Heatmap, side: Side, colors: &style::HeatColors, square: Square) -> Option<Color> {
     let shade = |n: i32| (n.unsigned_abs() as usize).min(4) - 1;
     let tension = i32::from(map.tension(square));
     match (side, map.control(square, side)) {
-        (Side::Tension, _) if tension > 0 => Some(style::TENSION_SHADES[shade(tension)]),
+        (Side::Tension, _) if tension > 0 => Some(colors.tension[shade(tension)]),
         (Side::Tension | Side::Neither, _) => None,
-        (Side::Both, 0) if tension > 0 => Some(style::TENSION_SHADES[0]),
+        (Side::Both, 0) if tension > 0 => Some(colors.tension[0]),
         (_, 0) => None,
-        (_, n) if n > 0 => Some(style::WHITE_SHADES[shade(n)]),
-        (_, n) => Some(style::BLACK_SHADES[shade(n)]),
+        (_, n) if n > 0 => Some(colors.white[shade(n)]),
+        (_, n) => Some(colors.black[shade(n)]),
     }
 }
 
@@ -639,7 +667,7 @@ fn modal<'a>(dialog: Dialog) -> Element<'a, Message> {
 
 const ABOUT: &str = "Chess Visualizer was designed and created by tlee753. It is licensed under the MIT open source license for use, modification, and reproduction. Piece artwork by Colin M.L. Burnett (CC BY-SA 3.0).\n\nThank you for using Chess Visualizer!";
 
-const INSTRUCTIONS: &str = "Choose a PGN game with \"Open File\", or a folder of games with \"Open Folder\", then pick games from the list. Until then the board shows the starting position.\n\nGreen squares are controlled by white: the stronger the green, the stronger the control. Red squares are controlled by black. Yellow squares are under tension: white and black control them equally. The Tension view shows only those squares, darker the more pieces each side has on them. Grey or white squares are not controlled by either side.\n\nThe scores count every square each side attacks; net is white minus black. Tension counts the squares under tension.\n\nUse J/K or the arrow keys to step through a game, R to restart, and W, B, T, E or N to show white, black, both, tension or no heat map.";
+const INSTRUCTIONS: &str = "Choose a PGN game with \"Open File\", or a folder of games with \"Open Folder\", then pick games from the list. Until then the board shows the starting position.\n\nGreen squares are controlled by white: the stronger the green, the stronger the control. Red squares are controlled by black. Yellow squares are under tension: white and black control them equally. The Tension view shows only those squares, darker the more pieces each side has on them. Grey or white squares are not controlled by either side. Colorblind Mode swaps green, red and yellow for cyan, magenta and neon green.\n\nThe scores count every square each side attacks; net is white minus black. Tension counts the squares under tension.\n\nUse J/K or the arrow keys to step through a game, R to restart, and W, B, T, E or N to show white, black, both, tension or no heat map.";
 
 const SHORTCUTS: &str = "J / → / ↑: Next move
 K / ← / ↓: Previous move
@@ -652,5 +680,6 @@ E: Tension heat map
 O: Open file
 F: Toggle full screen
 D: Toggle dark mode
+V: Toggle colorblind mode
 S: Save board screenshot
 Esc: Close dialog";

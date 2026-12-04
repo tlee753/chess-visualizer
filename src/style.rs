@@ -185,25 +185,60 @@ pub fn list_item(theme: &Theme, status: button::Status, selected: bool) -> butto
     }
 }
 
-/// Tension by attackers per side; the first doubles as the combined map's tension colour.
-pub const TENSION_SHADES: [Color; 4] = [
-    Color::from_rgb8(0xff, 0xfc, 0x66),
-    Color::from_rgb8(0xf5, 0xdc, 0x2a),
-    Color::from_rgb8(0xd9, 0xb3, 0x00),
-    Color::from_rgb8(0xa6, 0x85, 0x00),
-];
-pub const WHITE_SHADES: [Color; 4] = [
-    Color::from_rgb8(0x88, 0xfa, 0x4e),
-    Color::from_rgb8(0x61, 0xd8, 0x36),
-    Color::from_rgb8(0x1d, 0xb1, 0x00),
-    Color::from_rgb8(0x01, 0x71, 0x00),
-];
-pub const BLACK_SHADES: [Color; 4] = [
-    Color::from_rgb8(0xff, 0x96, 0x8d),
-    Color::from_rgb8(0xff, 0x64, 0x4e),
-    Color::from_rgb8(0xee, 0x22, 0x0c),
-    Color::from_rgb8(0xb5, 0x17, 0x00),
-];
+/// Heat map colours. Each ramp runs from weakest to strongest; the first
+/// tension shade doubles as the combined map's tension colour.
+#[derive(Debug)]
+pub struct HeatColors {
+    pub white: [Color; 4],
+    pub black: [Color; 4],
+    pub tension: [Color; 4],
+}
+
+/// Green for white, red for black.
+pub static CLASSIC: HeatColors = HeatColors {
+    white: [
+        Color::from_rgb8(0x7a, 0xeb, 0x6a),
+        Color::from_rgb8(0x61, 0xd8, 0x36),
+        Color::from_rgb8(0x1d, 0xb1, 0x00),
+        Color::from_rgb8(0x01, 0x71, 0x00),
+    ],
+    black: [
+        Color::from_rgb8(0xff, 0x96, 0x8d),
+        Color::from_rgb8(0xff, 0x64, 0x4e),
+        Color::from_rgb8(0xee, 0x22, 0x0c),
+        Color::from_rgb8(0xb5, 0x17, 0x00),
+    ],
+    tension: [
+        Color::from_rgb8(0xff, 0xfc, 0x66),
+        Color::from_rgb8(0xf5, 0xdc, 0x2a),
+        Color::from_rgb8(0xd9, 0xb3, 0x00),
+        Color::from_rgb8(0xa6, 0x85, 0x00),
+    ],
+};
+
+/// Colour-blind friendly: cyan for white, neon magenta for black, neon green
+/// for tension. Tuned so the two sides stay apart under simulated protanopia
+/// and deuteranopia, where green and red run together.
+pub static NEON: HeatColors = HeatColors {
+    white: [
+        Color::from_rgb8(0x7d, 0xfa, 0xff),
+        Color::from_rgb8(0x00, 0xe8, 0xff),
+        Color::from_rgb8(0x00, 0xb4, 0xe8),
+        Color::from_rgb8(0x00, 0x6a, 0xa8),
+    ],
+    black: [
+        Color::from_rgb8(0xeb, 0x99, 0xff),
+        Color::from_rgb8(0xd6, 0x00, 0xff),
+        Color::from_rgb8(0xa3, 0x00, 0xc8),
+        Color::from_rgb8(0x6a, 0x00, 0x85),
+    ],
+    tension: [
+        Color::from_rgb8(0x00, 0xff, 0x9f),
+        Color::from_rgb8(0x00, 0xd9, 0x86),
+        Color::from_rgb8(0x00, 0xb0, 0x6d),
+        Color::from_rgb8(0x00, 0x80, 0x52),
+    ],
+};
 
 /// How a heat map choice block is painted.
 #[derive(Debug, Clone, Copy)]
@@ -214,10 +249,10 @@ pub enum Swatch {
     White,
     /// Painted black with white text.
     Black,
-    /// White's green fading into black's red, with black text.
-    Both,
-    /// Tension yellow with black text.
-    Tension,
+    /// White's colour fading into black's, with black text.
+    Both(&'static HeatColors),
+    /// The tension colour with black text.
+    Tension(&'static HeatColors),
 }
 
 impl Swatch {
@@ -227,13 +262,13 @@ impl Swatch {
             Swatch::Plain => None,
             Swatch::White => Some((Color::WHITE.into(), Color::BLACK)),
             Swatch::Black => Some((Color::BLACK.into(), Color::WHITE)),
-            Swatch::Both => {
+            Swatch::Both(heat) => {
                 let fade = Linear::new(Degrees(90.0))
-                    .add_stop(0.0, WHITE_SHADES[0])
-                    .add_stop(1.0, BLACK_SHADES[0]);
+                    .add_stop(0.0, heat.white[0])
+                    .add_stop(1.0, heat.black[0]);
                 Some((Gradient::Linear(fade).into(), Color::BLACK))
             }
-            Swatch::Tension => Some((TENSION_SHADES[0].into(), Color::BLACK)),
+            Swatch::Tension(heat) => Some((heat.tension[0].into(), Color::BLACK)),
         }
     }
 }
