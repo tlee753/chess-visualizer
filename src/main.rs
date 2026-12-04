@@ -304,12 +304,16 @@ impl App {
         ];
 
         column![
-            action("Open File", Message::OpenFile),
-            text_input("Enter game file here", &self.game_path)
-                .on_input(Message::GamePathChanged)
-                .padding(8)
-                .style(style::input)
-                .on_submit(Message::ImportGame),
+            row![
+                text_input("Enter game file here", &self.game_path)
+                    .on_input(Message::GamePathChanged)
+                    .padding(8)
+                    .style(style::input)
+                    .on_submit(Message::ImportGame),
+                action("Open File", Message::OpenFile),
+            ]
+            .spacing(8)
+            .align_y(Center),
             row![
                 action("Import Game", Message::ImportGame),
                 action("Restart Game", Message::RestartGame),
@@ -342,7 +346,7 @@ impl App {
             container(scrollable(text(&self.notepad).size(13)).width(Fill))
                 .padding(12)
                 .width(Fill)
-                .height(180)
+                .height(360)
                 .style(style::panel),
             space::vertical(),
             footer,
