@@ -12,7 +12,7 @@ pub const LEXEND: Font = Font {
     family: Family::Name("Lexend"),
     ..Font::DEFAULT
 };
-pub const LEXEND_BYTES: &[u8] = include_bytes!("../assets/fonts/lexend.ttf");
+pub const LEXEND_BYTES: &[u8] = include_bytes!("lexend.ttf");
 
 /// --bs-radius-5 / --bs-radius-7 at 16px per rem.
 pub const RADIUS: f32 = 8.0;

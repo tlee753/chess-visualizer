@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn opera_game() {
-        let pgn = include_str!("../assets/example-games/opera-game.pgn");
+        let pgn = include_str!("../example-games/opera-game.pgn");
         let mut game = Game::parse(pgn).unwrap();
         assert_eq!(game.progress(), (0, 33));
         for _ in 0..40 {
@@ -161,7 +161,7 @@ mod tests {
 
     #[test]
     fn all_example_games_parse() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/example-games");
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/example-games");
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
             let text = std::fs::read_to_string(&path).unwrap();

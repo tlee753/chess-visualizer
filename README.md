@@ -7,7 +7,7 @@ Open source chess program devised to create a psuedo heat map of a chess board w
 1. Install Rust: [rustup.rs](https://rustup.rs)
 2. `cargo run --release`
 
-Open a `.pgn` file (examples live in `assets/example-games`) or paste a FEN position, then display the heatmap. `cargo test` runs the analysis and PGN tests.
+Open a `.pgn` file (examples live in `example-games`) or paste a FEN position, then display the heatmap. `cargo test` runs the analysis and PGN tests.
 
 ### Long Term Vision
 I really hope that far more mainstream chess programs will implement the ideas I have presented on this project within their chess platforms. This is really just a feature I was keen to explore and happened to have the programming know how to try it out. Long term it will be hard to maintain as an individual and therefore I hope the merits of teaching chess visually will be realized.
@@ -18,12 +18,22 @@ I really hope that far more mainstream chess programs will implement the ideas I
     - `pgn.rs` : PGN reader (main line of the first game)
     - `main.rs` : UI
     - `style.rs` : light/dark themes matching tlee753.com
-- `assets/fonts` : Lexend (OFL 1.1)
-- `assets/pieces` : piece artwork (cburnett set, CC BY-SA 3.0)
-- `assets/example-games` : example `.pgn` games
-- `assets/visualization` : heatmap concept images
+    - `pieces` : SVG piece artwork
+    - `lexend.ttf` : UI font
+- `example-games` : example `.pgn` games
+- `demo` : heatmap concept images
 
 The original Java/JavaFX version lives on the `master` branch.
+
+### Windows Cross Compilation
+Needs the Windows target and the MinGW-w64 toolchain (`rustup target add x86_64-pc-windows-gnu`, `brew install mingw-w64`):
+```bash
+cargo build --target x86_64-pc-windows-gnu --release
+```
+
+### Credits
+- Piece artwork by Colin M.L. Burnett ("cburnett"), [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), via [lichess](https://github.com/lichess-org/lila)
+- [Lexend](https://www.lexend.com) font, [SIL Open Font License 1.1](https://openfontlicense.org)
 
 ### TODO
 - [x] about/instruction pop up boxes

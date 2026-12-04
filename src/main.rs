@@ -1,3 +1,5 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod analysis;
 mod pgn;
 mod style;
@@ -460,7 +462,7 @@ fn piece_index(color: PieceColor, role: Role) -> usize {
 static PIECES: LazyLock<[svg::Handle; 12]> = LazyLock::new(|| {
     macro_rules! piece {
         ($name:literal) => {
-            svg::Handle::from_memory(include_bytes!(concat!("../assets/pieces/", $name, ".svg")).as_slice())
+            svg::Handle::from_memory(include_bytes!(concat!("pieces/", $name, ".svg")).as_slice())
         };
     }
     [
